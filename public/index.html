@@ -167,9 +167,11 @@ function fmtUsd(n, assumed) {
 // Discounted cost: list cost scaled by what the subscription costs per dollar of API usage it covers
 // (pricing.json "subscription"). Rendered bold in its own column.
 const discFactor = () => S.sub && S.sub.apiCreditsPerMonth ? S.sub.monthlyPrice / S.sub.apiCreditsPerMonth : null;
-const discTitle = () => S.sub ? `List cost × ${S.sub.monthlyPrice} ÷ ${S.sub.apiCreditsPerMonth.toLocaleString()}: the ${S.sub.plan} plan's price over the API usage we estimate it covers per month` : '';
+const discTitle = () => S.sub ? `List cost × ${S.sub.monthlyPrice} ÷ ${S.sub.apiCreditsPerMonth.toLocaleString()}: the ${S.sub.plan} plan's price over the API usage we estimate it covers per month. Only calls the plan covers (${S.sub.provider || 'anthropic'} models) count; — means none.` : '';
 const discTh = () => `<th class="num" title="${esc(discTitle())}">Discounted cost</th>`;
-const discTd = (cost, assumed) => `<td class="num disc">${discFactor() == null || cost == null ? '—' : fmtUsd(cost * discFactor(), assumed)}</td>`;
+// The discounted cost of the calls the subscription covers (t.planCost); other providers' calls aren't in it.
+const discCost = t => discFactor() == null || !t || (!t.planCost && (t.cost || t.unpriced)) ? null : (t.planCost || 0) * discFactor();
+const discTd = t => `<td class="num disc">${discCost(t) == null ? '—' : fmtUsd(discCost(t), t.assumed)}</td>`;
 function rel(ts) {
   if (!ts) return '';
   const s = (Date.now() - Date.parse(ts)) / 1000;
@@ -183,7 +185,7 @@ const when = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: '
 const totTok = t => t.in + t.out + t.cr + t.cw5 + t.cw1h;
 function sumTotals(a, b) {
   return { in: a.in + b.in, out: a.out + b.out, cr: a.cr + b.cr, cw5: a.cw5 + b.cw5, cw1h: a.cw1h + b.cw1h, think: a.think + b.think,
-    calls: a.calls + b.calls, cost: a.cost + b.cost, assumed: a.assumed || b.assumed, unpriced: a.unpriced + b.unpriced };
+    calls: a.calls + b.calls, cost: a.cost + b.cost, planCost: (a.planCost || 0) + (b.planCost || 0), assumed: a.assumed || b.assumed, unpriced: a.unpriced + b.unpriced };
 }
 function shortPath(p) { return p ? p.replace(/^\/(Users|home)\/[^/]+/, '~') : ''; }
 // Transcript folders (CLAUDE_PROJECTS_DIRS). With more than one, each session shows its folder's label.
@@ -342,7 +344,7 @@ function renderList() {
   document.getElementById('list-tiles').innerHTML =
     tile('Sessions', S.sessions.length, `${active} active today`) +
     tile('Est. cost, today', fmtUsd(td.cost, td.assumed), `${td.calls} API calls, list prices`) +
-    tile('Discounted cost, today', discFactor() == null ? '—' : fmtUsd(td.cost * discFactor(), td.assumed), S.sub ? `at ${S.sub.plan} plan rates` : 'no subscription in pricing.json') +
+    tile('Discounted cost, today', discCost(td) == null ? '—' : fmtUsd(discCost(td), td.assumed), S.sub ? `${S.sub.plan} plan rates, its calls only` : 'no subscription in pricing.json') +
     tile('Est. cost, all logged sessions', fmtUsd(all, assumed), 'list prices, incl. subagents');
   document.getElementById('list-body').innerHTML = rows.map(s => {
     const t = sumTotals(s.main, s.sub);
@@ -363,7 +365,7 @@ function renderList() {
       <td class="num hide-sm">${s.prompts}</td>
       <td class="num hide-sm">${t.calls}</td>
       <td class="num">${fmtTok(totTok(t))}</td>
-      <td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t.cost, t.assumed)}</tr>`;
+      <td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t)}</tr>`;
   }).join('') || `<tr><td colspan="7" class="muted">No sessions match.</td></tr>`;
   S.flash.clear();
 }
@@ -394,10 +396,10 @@ function usageLine(it, tag = 'div') {
   return `<${tag} class="foot">${parts.map(esc).join(' · ')}</${tag}>`;
 }
 function convTotals(items) {
-  const t = { in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, assumed: false, unpriced: 0 };
+  const t = { in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, planCost: 0, assumed: false, unpriced: 0 };
   for (const it of items) if (it.kind === 'assistant' && it.usage) {
     const u = it.usage; t.in += u.in; t.out += u.out; t.cr += u.cr; t.cw5 += u.cw5; t.cw1h += u.cw1h; t.think += u.think; t.calls++;
-    if (it.cost != null) t.cost += it.cost; else t.unpriced++;
+    if (it.cost != null) { t.cost += it.cost; t.planCost += it.planCost || 0; } else t.unpriced++;
     t.assumed ||= !!it.assumed;
   }
   return t;
@@ -565,7 +567,7 @@ function dayList(days, range) {
   const out = [];
   for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
     const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    out.push(map.get(k) || { day: k, in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, costParts: { in: 0, cw: 0, cr: 0, out: 0 }, assumed: false, byModel: {} });
+    out.push(map.get(k) || { day: k, in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, planCost: 0, costParts: { in: 0, cw: 0, cr: 0, out: 0 }, assumed: false, byModel: {} });
   }
   return out;
 }
@@ -660,12 +662,12 @@ function renderUsage() {
   });
 
   const modelRows = Object.entries(u.models).sort((a, b) => b[1].cost - a[1].cost).map(([m, t]) =>
-    `<tr><td>${esc(m)}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${t.unpriced ? '<span class="muted">no price</span>' : fmtUsd(t.cost, t.assumed)}</td>${discTd(t.unpriced ? null : t.cost, t.assumed)}</tr>`).join('');
+    `<tr><td>${esc(m)}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${t.unpriced ? '<span class="muted">no price</span>' : fmtUsd(t.cost, t.assumed)}</td>${discTd(t)}</tr>`).join('');
   const srcRows = multiSrc() && u.sources ? S.sources.filter(x => x.kind !== 'chat').map(x => {
     const t = u.sources[x.id];
-    return t ? `<tr><td>${esc(srcName(x))}${x.label ? ` <span class="muted">${esc(shortPath(x.root))}</span>` : ''}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t.cost, t.assumed)}</tr>` : '';
+    return t ? `<tr><td>${esc(srcName(x))}${x.label ? ` <span class="muted">${esc(shortPath(x.root))}</span>` : ''}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t)}</tr>` : '';
   }).join('') : '';
-  // Usage by product, machine and account, when every Claude Code folder's label has all three tags. Chat
+  // Usage by product, machine and account, when every folder with token counts has all three tags. Chat
   // exports have no token counts, so they're left out.
   const codeSrcs = S.sources.filter(x => x.kind !== 'chat');
   const dimTables = u.sources && codeSrcs.length > 1 && codeSrcs.every(x => (x.tags || []).length === S.dimensions.length)
@@ -677,13 +679,13 @@ function renderUsage() {
       }
       if (by.size < 2) return '';
       const rows = [...by].sort((a, b) => b[1].cost - a[1].cost).map(([tag, t]) =>
-        `<tr><td>${esc(tag)}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t.cost, t.assumed)}</tr>`).join('');
+        `<tr><td>${esc(tag)}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t)}</tr>`).join('');
       return `<h1 style="margin-top:22px">By ${esc(name)}, all time</h1>
     <div class="tablewrap"><table><thead><tr><th>${esc(name[0].toUpperCase() + name.slice(1))}</th><th class="num">API calls</th><th class="num">Tokens</th><th class="num">Output</th><th class="num">Est. cost</th>${discTh()}</tr></thead>
       <tbody>${rows}</tbody></table></div>`;
     }).join('') : '';
   const dayRows = days.slice().reverse().filter(d => d.calls).map(d =>
-    `<tr><td>${esc(d.day)}</td><td class="num">${d.calls}</td>${CATS.map(c => `<td class="num">${fmtTok(c.tok(d))}</td>`).join('')}<td class="num">${fmtUsd(d.cost, d.assumed)}</td>${discTd(d.cost, d.assumed)}</tr>`).join('');
+    `<tr><td>${esc(d.day)}</td><td class="num">${d.calls}</td>${CATS.map(c => `<td class="num">${fmtTok(c.tok(d))}</td>`).join('')}<td class="num">${fmtUsd(d.cost, d.assumed)}</td>${discTd(d)}</tr>`).join('');
 
   const wasOpen = !!document.querySelector('details[data-k="daytable"][open]');
   $view.innerHTML = `
