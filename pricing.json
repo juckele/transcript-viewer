@@ -1,12 +1,13 @@
 {
-  "_note": "USD per million tokens. Source: Anthropic first-party API list prices as of 2026-10-06. Opus 5.5 was checked against the cost Claude Code logged in a transcript (exact match). Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 were checked against the pricing page on 2026-11-24. Entries marked assumed are guesses: check them against the pricing page.",
+  "_note": "USD per million tokens. Source: Anthropic first-party API list prices as of 2026-10-06. Opus 5.5 was checked against the cost Claude Code logged in a transcript (exact match). Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 were checked against the pricing page on 2026-11-24. Entries marked assumed are guesses: check them against the pricing page. OpenAI prices are from developers.openai.com/api/docs/pricing (Standard, short and long context) and Google's from ai.google.dev/gemini-api/docs/pricing (paid tier, Standard), both checked on 2026-12-06. Every entry without a provider is Anthropic's.",
   "cacheWrite5mMultiplier": 1.25,
   "cacheWrite1hMultiplier": 2,
   "subscription": {
-    "_note": "Discounted cost = list cost x monthlyPrice / apiCreditsPerMonth. apiCreditsPerMonth is how much usage at API list prices the plan covers in a month, not a published figure. 6000 is rounded from sampler/analyze.js on 2026-11-17: the weekly limit measured at about $1,417 at list price (26 ticks), or about $6,160 a month.",
+    "_note": "Discounted cost = list cost x monthlyPrice / apiCreditsPerMonth. apiCreditsPerMonth is how much usage at API list prices the plan covers in a month, not a published figure. 6000 is rounded from sampler/analyze.js on 2026-11-17: the weekly limit measured at about $1,417 at list price (26 ticks), or about $6,160 a month. It covers only calls to the provider named here, so other providers' calls are left out of the Discounted cost.",
     "plan": "Max",
     "monthlyPrice": 106.25,
-    "apiCreditsPerMonth": 6000
+    "apiCreditsPerMonth": 6000,
+    "provider": "anthropic"
   },
   "models": {
     "claude-fable-5-2": { "input": 8, "output": 40, "cacheRead": 0.2 },
@@ -22,6 +23,18 @@
     "claude-sonnet-5": { "input": 2, "output": 10, "cacheRead": 0.2 },
     "claude-sonnet-4-6": { "input": 3, "output": 15, "cacheRead": 0.3 },
     "claude-haiku-5-5": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "longContext": { "above": 100000, "input": 0.5, "output": 2.5, "cacheRead": 0.05 } },
-    "claude-haiku-4-5": { "input": 1, "output": 5, "cacheRead": 0.1 }
+    "claude-haiku-4-5": { "input": 1, "output": 5, "cacheRead": 0.1 },
+    "gpt-6.2-astra": { "provider": "openai", "input": 8, "output": 40, "cacheRead": 0.4, "cacheWrite": 10, "cacheWrite1h": 20, "fastMultiplier": 2, "longContext": { "above": 272000, "input": 16, "output": 60, "cacheRead": 0.8, "cacheWrite": 20, "cacheWrite1h": 40 } },
+    "gpt-6.2-sol": { "provider": "openai", "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5, "cacheWrite1h": 5, "fastMultiplier": 2, "longContext": { "above": 272000, "input": 4, "output": 15, "cacheRead": 0.2, "cacheWrite": 5, "cacheWrite1h": 10 } },
+    "gemini-4-carbon": { "provider": "google", "input": 4, "output": 20, "cacheRead": 0.2 },
+    "gemini-4-neon": { "provider": "google", "input": 3, "output": 15, "cacheRead": 0.15 },
+    "gemini-4-hydrogen": { "provider": "google", "input": 1.5, "output": 7.5, "cacheRead": 0.075 },
+    "gemini-3.8-flash": { "provider": "google", "input": 0.75, "output": 3.75, "cacheRead": 0.075, "changes": [{ "from": "2027-01-01", "input": 1.5, "output": 7.5, "cacheRead": 0.15 }] }
+  },
+  "aliases": {
+    "_note": "Names agents log for the models they ran, mapped to a model above. Antigravity's Orchestrator logs its planner and executor under its own names; its docs say the planner is Gemini 4 Neon and the default executor is Gemini 4 Hydrogen. Entries marked assumed are guesses: gemini-flash-worker-agy is the executor (Hydrogen per a GitHub issue, not Google's docs), and gemini-pro-orchestrator-g1-pro is an older planner name, priced as Gemini 4 Carbon (Gemini 4 Argon had the same prices).",
+    "gemini-pro-orchestrator-neon": { "model": "gemini-4-neon" },
+    "gemini-flash-worker-agy": { "model": "gemini-4-hydrogen", "assumed": true },
+    "gemini-pro-orchestrator-g1-pro": { "model": "gemini-4-carbon", "assumed": true }
   }
 }
