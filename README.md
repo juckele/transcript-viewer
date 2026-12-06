@@ -62,6 +62,23 @@ CLAUDE_PROJECTS_DIRS="💻=~/.claude/projects:🖥️=~/peers/desktop/projects" 
 Each session shows its folder's label, the Sessions page gets a button per folder, and the Usage page adds a
 table by folder. Links name the folder by its position in the list, so keep the order the same.
 
+### Product, machine and account
+
+A label can carry up to three tags, in this order: the product (🦀 Claude, ♊ Gemini, 🌀 GPT), the machine,
+and the account. A label made only of emoji splits into its emoji; any other label splits at spaces or commas.
+
+```bash
+CLAUDE_PROJECTS_DIRS="🦀💻🌱=~/.claude/projects:🦀💻🧍=~/.claude-personal/projects:🦀🖥️🌱=~/peers/desktop/projects" \
+CLAUDE_CHAT_EXPORTS="🦀📱🧍=~/claude-exports/personal:🦀📱🌱=~/claude-exports/work" node server.js
+```
+
+The Sessions page gets a row of buttons for each dimension whose folders differ, and the rows combine: 🧍 and
+💻 show the personal account's sessions on the laptop. When every Claude Code folder's label has all three
+tags, the Usage page adds a table by product, by machine and by account for the dimensions that differ. A
+second account on one computer needs its own config folder, for example a `claude-personal` script that runs
+`CLAUDE_CONFIG_DIR=~/.claude-personal claude`. The viewer reads only Claude Code transcripts and claude.ai
+exports, so ♊ and 🌀 have no folders to label yet.
+
 ### claude.ai chats
 
 claude.ai's data export (Settings → Privacy → Export data) emails a list of zip files, one export per

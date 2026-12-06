@@ -10,10 +10,22 @@ const http = require('http');
 
 // Transcript folders to read. CLAUDE_PROJECTS_DIRS lists several, separated like PATH (":", or ";" on
 // Windows), each with an optional label before "=":
-//   CLAUDE_PROJECTS_DIRS="💻=~/.claude/projects:🖥️=~/peers/desktop/projects"
+//   CLAUDE_PROJECTS_DIRS="🦀💻🌱=~/.claude/projects:🦀🖥️🌱=~/peers/desktop/projects"
 // The label is shown next to each session. Without CLAUDE_PROJECTS_DIRS there is one folder:
 // CLAUDE_PROJECTS_DIR, or ~/.claude/projects.
 function expandHome(p) { return p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p; }
+//
+// A label is up to three tags, one per dimension in DIMENSIONS order: "🦀💻🌱" is product 🦀, machine 💻 and
+// account 🌱. The Sessions page filters by each dimension. A label made only of emoji splits into its emoji;
+// any other label splits at spaces or commas ("claude laptop work"), so a one-word label is a single tag.
+const DIMENSIONS = ['product', 'machine', 'account'];
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+function labelTags(label) {
+  if (!label) return [];
+  if (/[\s,]/.test(label)) return label.split(/[\s,]+/).filter(Boolean);
+  const g = [...graphemes.segment(label)].map(x => x.segment);
+  return g.every(x => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(x)) ? g : [label];
+}
 //
 // CLAUDE_CHAT_EXPORTS lists folders of claude.ai chat exports the same way (see lib/chats.js). Their label
 // defaults to 📱.
@@ -21,9 +33,11 @@ function parseList(list, kind, defaultLabel) {
   return list.split(path.delimiter).map(s => s.trim()).filter(Boolean).map(s => {
     const eq = s.indexOf('=');
     const labelled = eq > 0 && !/[\\/]/.test(s.slice(0, eq)); // a "=" inside a path is not a label
+    const label = labelled ? s.slice(0, eq).trim() : defaultLabel;
     return {
       kind,
-      label: labelled ? s.slice(0, eq).trim() : defaultLabel,
+      label,
+      tags: labelTags(label).slice(0, DIMENSIONS.length),
       root: path.resolve(expandHome((labelled ? s.slice(eq + 1) : s).trim())),
     };
   });
@@ -31,7 +45,7 @@ function parseList(list, kind, defaultLabel) {
 function parseSources() {
   const code = process.env.CLAUDE_PROJECTS_DIRS
     ? parseList(process.env.CLAUDE_PROJECTS_DIRS, 'code', '')
-    : [{ kind: 'code', label: '', root: path.resolve(expandHome(process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects'))) }];
+    : [{ kind: 'code', label: '', tags: [], root:path.resolve(expandHome(process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects'))) }];
   const list = [...code, ...parseList(process.env.CLAUDE_CHAT_EXPORTS || '', 'chat', '📱')];
   return list.map((s, i) => ({ id: String(i), ...s }));
 }
@@ -494,7 +508,7 @@ const server = http.createServer((req, res) => {
     req.on('close', () => { clients.delete(res); clearInterval(ping); });
     return;
   }
-  if (p === '/api/sessions') return sendJson(res, { sources: SOURCES, sessions: sessionSummaries(), today: dayTotals(localDay(Date.now())) });
+  if (p === '/api/sessions') return sendJson(res, { sources: SOURCES, dimensions: DIMENSIONS, sessions: sessionSummaries(), today: dayTotals(localDay(Date.now())) });
   if (p === '/api/usage') return sendJson(res, usageDaily());
   if (p === '/api/pricing') return sendJson(res, PRICING);
   if (p === '/api/usage-analysis') return sendJson(res, usageAnalysis());
