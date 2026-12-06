@@ -1,7 +1,7 @@
 # transcript-viewer
 
 A small local web app for reading Claude Code session transcripts (`~/.claude/projects/**/*.jsonl`) and
-seeing where the tokens went. It can also show claude.ai chats from a data export. Pages update live as sessions are written.
+seeing where the tokens went. It can also show claude.ai chats from a data export, and Codex and Antigravity sessions. Pages update live as sessions are written.
 
 ```bash
 node server.js            # http://127.0.0.1:4777
@@ -48,6 +48,8 @@ reply collapse to one line with their cost and tokens; this one is open to show 
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Folder of transcripts to read |
 | `CLAUDE_PROJECTS_DIRS` | unset | Several folders to read, separated like `PATH`, each with an optional label before `=` (see below). Replaces `CLAUDE_PROJECTS_DIR`. |
 | `CLAUDE_CHAT_EXPORTS` | unset | Folders of claude.ai chat exports, separated like `PATH`, each with an optional label before `=` (default 📱). See below. |
+| `CODEX_DIRS` | unset | Codex homes (`~/.codex`), separated like `PATH`, each with an optional label before `=` (default 🌀). See below. |
+| `ANTIGRAVITY_DIRS` | unset | Antigravity folders (`~/.gemini/antigravity`), the same way (default ♊). See below. |
 | `WEEKLY_RESET_AT` | unset | Any past or future weekly-limit reset time (ISO 8601, e.g. `2026-11-12T01:00:00Z`). When set, the Usage page shows totals for the current weekly window. |
 
 ### Sessions from several computers
@@ -77,8 +79,27 @@ All, clicking a tag shows only that tag; after that, clicking a tag adds or remo
 every tag. The rows combine: 🧍 and 💻 show the personal account's sessions on the laptop. When every Claude Code folder's label has all three
 tags, the Usage page adds a table by product, by machine and by account for the dimensions that differ. A
 second account on one computer needs its own config folder, for example a `claude-personal` script that runs
-`CLAUDE_CONFIG_DIR=~/.claude-personal claude`. The viewer reads only Claude Code transcripts and claude.ai
-exports, so ♊ and 🌀 have no folders to label yet.
+`CLAUDE_CONFIG_DIR=~/.claude-personal claude`.
+
+### Codex and Antigravity
+
+The viewer also reads OpenAI's Codex and Google's Antigravity, from their own folders:
+
+```bash
+CODEX_DIRS="🌀💻🌱=~/.codex" ANTIGRAVITY_DIRS="♊💻🧍=~/.gemini/antigravity" node server.js
+```
+
+Their labels default to 🌀 and ♊. Their sessions sit in the Sessions list with the others, with their API
+calls, tokens and cost, and count on the Usage page.
+
+- **Codex**: each thread in `sessions/` is a session. Thread names come from `session_index.jsonl`. Auto-review
+  threads show as subagents of the thread they checked. Each call's model is the one its turn ran on.
+- **Antigravity**: each conversation in `brain/` is a session; subagents sit under the call that started them.
+  The transcript has each call's tokens but not its model, so the viewer reads the model from the
+  conversation's database in `conversations/` (Node 22.5 or later, for `node:sqlite`).
+- Image generation (Antigravity's `generate_image`, Codex's image tool) runs outside the logged calls, so its
+  cost isn't counted.
+- Links name these folders after the chat exports, so adding a chat export folder changes their links.
 
 ### claude.ai chats
 
@@ -117,13 +138,24 @@ a month later, say), the viewer shows the copy with the latest message.
   counts each `message.id` once.
 - Costs use the list prices in `pricing.json`. The Opus 5.5 figures match the cost Claude Code itself logs.
   Prices marked `"assumed": true` are guesses; costs that use them show a `~`.
+- OpenAI and Google count tokens differently from Anthropic. Codex logs cached input inside `input_tokens`
+  and reasoning inside `output_tokens`; the viewer splits out the cached part and prices it at the cached rate.
+  Antigravity's input count already leaves out cache reads, and its output count includes thinking, which both
+  providers bill as output.
+- Above 272k input tokens a GPT-6.2 call costs the long-context rate for every token, as OpenAI bills it. A
+  price can change on a date (`changes` in `pricing.json`): Gemini 3.8 Flash doubles on 2027-01-01, so calls
+  are priced at the rate of their own day. Fast mode doubles the price.
+- Antigravity logs its own names for some models; `aliases` in `pricing.json` maps them to Google's models.
+  The executor's name, `gemini-flash-worker-agy`, and an older planner name are assumed, so their costs show `~`.
+  Models with no price (Codex's `codex-auto-review`) show "no price" and aren't in the cost.
 - Thinking text is usually empty in the logs (the API leaves it out by default). Its token count is still logged.
 - The cost is what this usage would cost at API list prices. Your subscription plan's limits are measured
   differently, so treat these numbers as a guide.
 - The bold **Discounted cost** column scales list cost by `monthlyPrice / apiCreditsPerMonth` from the
   `subscription` block in `pricing.json`: roughly what the usage costs on the subscription. `apiCreditsPerMonth`
   is how much list-price usage the plan covers in a month, measured from the weekly limit with
-  `sampler/analyze.js` (see below); edit it as that changes.
+  `sampler/analyze.js` (see below); edit it as that changes. It counts only calls to the subscription's
+  `provider` (Anthropic), and shows — where there are none.
 
 ## Usage sampler
 

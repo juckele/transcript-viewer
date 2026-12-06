@@ -28,7 +28,8 @@ function labelTags(label) {
 }
 //
 // CLAUDE_CHAT_EXPORTS lists folders of claude.ai chat exports the same way (see lib/chats.js). Their label
-// defaults to 📱.
+// defaults to 📱. CODEX_DIRS lists Codex homes (~/.codex, label 🌀) and ANTIGRAVITY_DIRS Antigravity folders
+// (~/.gemini/antigravity, label ♊); see lib/agents.js.
 function parseList(list, kind, defaultLabel) {
   return list.split(path.delimiter).map(s => s.trim()).filter(Boolean).map(s => {
     const eq = s.indexOf('=');
@@ -46,15 +47,19 @@ function parseSources() {
   const code = process.env.CLAUDE_PROJECTS_DIRS
     ? parseList(process.env.CLAUDE_PROJECTS_DIRS, 'code', '')
     : [{ kind: 'code', label: '', tags: [], root:path.resolve(expandHome(process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects'))) }];
-  const list = [...code, ...parseList(process.env.CLAUDE_CHAT_EXPORTS || '', 'chat', '📱')];
+  // New kinds go at the end: links name a folder by its position.
+  const list = [...code, ...parseList(process.env.CLAUDE_CHAT_EXPORTS || '', 'chat', '📱'),
+    ...parseList(process.env.CODEX_DIRS || '', 'codex', '🌀'), ...parseList(process.env.ANTIGRAVITY_DIRS || '', 'antigravity', '♊')];
   return list.map((s, i) => ({ id: String(i), ...s }));
 }
 const SOURCES = parseSources();
 const CODE_SOURCES = SOURCES.filter(s => s.kind === 'code');
 const CHAT_SOURCES = SOURCES.filter(s => s.kind === 'chat');
+const { readers: AGENTS } = require('./lib/agents');
+const AGENT_SOURCES = SOURCES.filter(s => AGENTS[s.kind]);
 const sourceById = id => SOURCES.find(s => s.id === id);
 // Longest root first, so a folder nested inside another source's folder belongs to the inner one.
-const BY_DEPTH = [...CODE_SOURCES].sort((a, b) => b.root.length - a.root.length);
+const BY_DEPTH = [...CODE_SOURCES, ...AGENT_SOURCES].sort((a, b) => b.root.length - a.root.length);
 const sourceOf = abs => BY_DEPTH.find(s => abs.startsWith(s.root + path.sep));
 const PORT = Number(process.env.PORT) || 4777;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -89,6 +94,10 @@ function usageAnalysis() {
 function classify(abs) {
   const src = sourceOf(abs);
   if (!src) return null;
+  if (AGENTS[src.kind]) {
+    const info = AGENTS[src.kind].classify(abs, src.root);
+    return info && { ...info, src: src.id, fmt: src.kind };
+  }
   const parts = path.relative(src.root, abs).split(path.sep);
   if (parts.length === 2 && parts[1].endsWith('.jsonl')) {
     return { kind: 'main', src: src.id, project: parts[0], session: parts[1].slice(0, -6) };
@@ -119,6 +128,7 @@ function listFiles() {
       }
     }
   }
+  for (const src of AGENT_SOURCES) out.push(...AGENTS[src.kind].list(src.root));
   return out;
 }
 
@@ -148,10 +158,12 @@ function promptText(d) {
 function ingestLine(st, line) {
   let d;
   try { d = JSON.parse(line); } catch { return; }
+  if (st.fmt) { AGENTS[st.fmt].ingest(st, d); d.timestamp = d.timestamp || d.created_at; }
   if (d.timestamp) {
     if (!st.firstTs || d.timestamp < st.firstTs) st.firstTs = d.timestamp;
     if (!st.lastTs || d.timestamp > st.lastTs) st.lastTs = d.timestamp;
   }
+  if (st.fmt) return;
   if (d.cwd && !st.cwd) st.cwd = d.cwd;
   if (d.gitBranch) st.gitBranch = d.gitBranch;
   switch (d.type) {
@@ -184,9 +196,18 @@ function refreshFile(abs) {
     st = newState(info);
     files.set(abs, st);
   }
-  if (stat.size === st.size && stat.mtimeMs === st.mtimeMs) return false;
+  // Another agent's file can depend on a second file (Antigravity's database), and a subagent can be found to
+  // belong to another conversation after its own file was first read.
+  const reader = st.fmt && AGENTS[st.fmt];
+  const root = reader && sourceById(st.src).root;
+  const stamp = reader && reader.stamp ? reader.stamp(abs, root) : 0;
+  if (reader) {
+    const info = classify(abs);
+    if (info && (info.session !== st.session || info.kind !== st.kind)) { st = newState(info); files.set(abs, st); }
+  }
+  if (stat.size === st.size && stat.mtimeMs === st.mtimeMs && stamp === (st.stamp || 0)) return false;
   if (stat.size < st.offset) { // truncated or rewritten: start over
-    const info = { kind: st.kind, src: st.src, project: st.project, session: st.session, agent: st.agent };
+    const info = { kind: st.kind, src: st.src, project: st.project, session: st.session, agent: st.agent, fmt: st.fmt };
     st = newState(info);
     files.set(abs, st);
   }
@@ -205,17 +226,20 @@ function refreshFile(abs) {
   } finally { fs.closeSync(fd); }
   st.size = stat.size;
   st.mtimeMs = stat.mtimeMs;
+  st.stamp = stamp;
+  if (reader && reader.after) reader.after(st, abs, root);
   return true;
 }
 
 function emptyTotals() {
-  return { in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, costParts: { in: 0, cw: 0, cr: 0, out: 0 }, unpriced: 0, assumed: false };
+  return { in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, planCost: 0, costParts: { in: 0, cw: 0, cr: 0, out: 0 }, unpriced: 0, assumed: false };
 }
 function addCall(t, c) {
   t.in += c.u.in; t.out += c.u.out; t.cr += c.u.cr; t.cw5 += c.u.cw5; t.cw1h += c.u.cw1h; t.think += c.u.think; t.calls++;
-  const k = costOf(c.model, c.u, c.speed);
+  const k = costOf(c.model, c.u, c.speed, c.ts);
   if (k) {
     t.cost += k.cost;
+    if (k.plan) t.planCost += k.cost; // what the subscription covers (the Discounted cost column)
     for (const x in k.parts) t.costParts[x] += k.parts[x];
     if (k.assumed) t.assumed = true;
   } else t.unpriced++;
@@ -344,7 +368,7 @@ function usageDaily() {
       if (!days.has(day)) days.set(day, { day, ...emptyTotals(), byModel: {} });
       const t = days.get(day);
       addCall(t, c);
-      const k = costOf(c.model, c.u, c.speed);
+      const k = costOf(c.model, c.u, c.speed, c.ts);
       t.byModel[c.model] = (t.byModel[c.model] || 0) + (k ? k.cost : 0);
       if (!models[c.model]) models[c.model] = emptyTotals();
       addCall(models[c.model], c);
@@ -405,8 +429,8 @@ function buildConversation(rows) {
         it = { kind: 'assistant', ts: d.timestamp, id: m.id, model: m.model, blocks: [], usage: null, cost: null, stop: null };
         if (m.usage && m.model !== '<synthetic>') {
           it.usage = normUsage(m.usage);
-          const k = costOf(m.model, it.usage, m.usage.speed);
-          it.cost = k && k.cost; it.assumed = k && k.assumed; it.speed = m.usage.speed;
+          const k = costOf(m.model, it.usage, m.usage.speed, d.timestamp);
+          it.cost = k && k.cost; it.assumed = k && k.assumed; it.speed = m.usage.speed; it.planCost = k && k.plan ? k.cost : 0;
         }
         if (m.id) byMsgId.set(m.id, it);
         items.push(it);
@@ -428,6 +452,7 @@ function sessionDetail(srcId, project, session) {
   const src = sourceById(srcId);
   if (!src || !/^[^/\\]+$/.test(project) || project === '..' || !/^[\w-]+$/.test(session)) return null;
   if (src.kind === 'chat') return chatDetail(src, project, session);
+  if (AGENTS[src.kind]) return agentDetail(src, project, session);
   const mainPath = path.join(src.root, project, session + '.jsonl');
   if (!fs.existsSync(mainPath)) return null;
   const main = buildConversation(readJsonl(mainPath));
@@ -443,6 +468,21 @@ function sessionDetail(srcId, project, session) {
   }
   const summary = sessionSummaries().find(s => s.key === sessionKey(src.id, project, session)) || null;
   return { summary, ...main, subagents };
+}
+
+// Another agent's session: its main file and subagent files are found through the index.
+function agentDetail(src, project, session) {
+  const reader = AGENTS[src.kind];
+  const mine = [...files].filter(([, st]) => st.src === src.id && st.project === project && st.session === session);
+  const main = mine.find(([, st]) => st.kind === 'main');
+  if (!main) return null;
+  const conv = reader.build(readJsonl(main[0]), main[1], src.root);
+  const subs = mine.filter(([, st]) => st.kind === 'sub').map(([abs, st]) => ({ agentId: st.agent, st, ...reader.build(readJsonl(abs), st, src.root) }));
+  // A subagent sits under the tool call that started it when the main conversation's log says which one;
+  // the rest (a subagent's own subagents, Codex's auto-review) are listed after the conversation.
+  const subagents = subs.map(s => ({ agentId: s.agentId, meta: { ...reader.subMeta(s.st, src.root), toolUseId: (conv.spawned || {})[s.agentId] }, items: s.items, results: s.results }));
+  const summary = sessionSummaries().find(s => s.key === sessionKey(src.id, project, session)) || null;
+  return { summary, items: conv.items, results: conv.results, subagents };
 }
 
 // ---------- live updates ----------
