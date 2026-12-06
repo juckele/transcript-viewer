@@ -72,8 +72,9 @@ CLAUDE_PROJECTS_DIRS="🦀💻🌱=~/.claude/projects:🦀💻🧍=~/.claude-per
 CLAUDE_CHAT_EXPORTS="🦀📱🧍=~/claude-exports/personal:🦀📱🌱=~/claude-exports/work" node server.js
 ```
 
-The Sessions page gets a row of buttons for each dimension whose folders differ, and the rows combine: 🧍 and
-💻 show the personal account's sessions on the laptop. When every Claude Code folder's label has all three
+The Sessions page gets a row of buttons for each dimension whose folders differ: All, then one per tag. From
+All, clicking a tag shows only that tag; after that, clicking a tag adds or removes it, and All goes back to
+every tag. The rows combine: 🧍 and 💻 show the personal account's sessions on the laptop. When every Claude Code folder's label has all three
 tags, the Usage page adds a table by product, by machine and by account for the dimensions that differ. A
 second account on one computer needs its own config folder, for example a `claude-personal` script that runs
 `CLAUDE_CONFIG_DIR=~/.claude-personal claude`. The viewer reads only Claude Code transcripts and claude.ai

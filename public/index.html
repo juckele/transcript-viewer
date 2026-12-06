@@ -199,8 +199,9 @@ const srcBadge = id => {
 const srcTags = x => x ? (x.tags && x.tags.length ? x.tags : [srcName(x)]) : [];
 // Dimensions whose folders don't all have the same tag get a row of filter buttons.
 const filterDims = () => multiSrc() ? [0, 1, 2].filter(d => new Set(S.sources.map(x => srcTags(x)[d]).filter(Boolean)).size > 1) : [];
-// Whether a session's folder has the chosen tag in every dimension except `skip`.
-const passesTags = (s, skip) => Object.entries(S.tagFilter).every(([d, v]) => +d === skip || srcTags(srcOf(s.src))[d] === v);
+// S.tagFilter[d] is the list of tags chosen in dimension d; no entry means all of them.
+// Whether a session's folder has one of the chosen tags in every dimension except `skip`.
+const passesTags = (s, skip) => Object.entries(S.tagFilter).every(([d, v]) => +d === skip || v.includes(srcTags(srcOf(s.src))[d]));
 const isChatSrc = id => (srcOf(id) || {}).kind === 'chat';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function fmtSecs(n) {
@@ -305,19 +306,25 @@ function renderList() {
     });
     document.getElementById('src-segs').addEventListener('click', e => {
       const b = e.target.closest('button[data-dim]'); if (!b) return;
-      if (b.dataset.tag) S.tagFilter[b.dataset.dim] = b.dataset.tag; else delete S.tagFilter[b.dataset.dim];
+      // "All" clears the row's choice. From All, a tag picks only that tag; after that, tags toggle in and out,
+      // and turning off the last one goes back to All.
+      const d = b.dataset.dim, t = b.dataset.tag, cur = S.tagFilter[d];
+      const next = !t ? [] : !cur ? [t] : cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t];
+      if (next.length) S.tagFilter[d] = next; else delete S.tagFilter[d];
       renderList();
     });
   }
   // A row of buttons per dimension whose folders differ (product, machine, account). Each count applies the
   // other rows' choices, so a row's counts add up to its "All" count.
   const dims = filterDims();
-  for (const d of Object.keys(S.tagFilter))
-    if (!dims.includes(+d) || !S.sources.some(x => srcTags(x)[d] === S.tagFilter[d])) delete S.tagFilter[d];
+  for (const d of Object.keys(S.tagFilter)) {
+    const kept = dims.includes(+d) ? S.tagFilter[d].filter(t => S.sources.some(x => srcTags(x)[d] === t)) : [];
+    if (kept.length) S.tagFilter[d] = kept; else delete S.tagFilter[d];
+  }
   document.getElementById('src-segs').innerHTML = dims.map(d => {
     const pool = S.sessions.filter(s => passesTags(s, d));
     const tags = [...new Set(S.sources.map(x => srcTags(x)[d]).filter(Boolean))];
-    const btn = (tag, label, n, title) => `<button data-dim="${d}" data-tag="${esc(tag)}" class="${(S.tagFilter[d] || '') === tag ? 'on' : ''}" title="${esc(title)}">${esc(label)} <span class="muted">${n}</span></button>`;
+    const btn = (tag, label, n, title) => `<button data-dim="${d}" data-tag="${esc(tag)}" class="${(tag ? (S.tagFilter[d] || []).includes(tag) : !S.tagFilter[d]) ? 'on' : ''}" title="${esc(title)}">${esc(label)} <span class="muted">${n}</span></button>`;
     return '<span class="seg" style="margin:0">' + btn('', 'All', pool.length, S.dimensions[d] ? `Every ${S.dimensions[d]}` : 'Every folder') +
       tags.map(t => btn(t, t, pool.filter(s => srcTags(srcOf(s.src))[d] === t).length,
         S.sources.filter(x => srcTags(x)[d] === t).map(x => shortPath(x.root)).join(', '))).join('') + '</span>';
