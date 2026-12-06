@@ -149,7 +149,7 @@ details.tool > summary b { color: var(--ink); font-weight: 600; }
 <script>
 'use strict';
 const $view = document.getElementById('view');
-const S = { sessions: [], sources: [], srcFilter: 'all', filter: '', detail: null, detailKey: null, usage: null, expandMode: 'replies', range: 30, metric: 'cost', flash: new Set(), sub: null };
+const S = { sessions: [], sources: [], dimensions: [], tagFilter: {}, filter: '', detail: null, detailKey: null, usage: null, expandMode: 'replies', range: 30, metric: 'cost', flash: new Set(), sub: null };
 
 // ---------- formatting ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -194,6 +194,14 @@ const srcBadge = id => {
   const x = srcOf(id);
   return multiSrc() && x && x.label ? `<span class="src" title="${esc(shortPath(x.root))}">${esc(x.label)}</span>` : '';
 };
+// A folder's label is up to three tags, one per dimension (S.dimensions: product, machine, account). A folder
+// without a label is tagged by its path, so several unlabelled folders still get a button each.
+const srcTags = x => x ? (x.tags && x.tags.length ? x.tags : [srcName(x)]) : [];
+// Dimensions whose folders don't all have the same tag get a row of filter buttons.
+const filterDims = () => multiSrc() ? [0, 1, 2].filter(d => new Set(S.sources.map(x => srcTags(x)[d]).filter(Boolean)).size > 1) : [];
+// S.tagFilter[d] is the list of tags chosen in dimension d; no entry means all of them.
+// Whether a session's folder has one of the chosen tags in every dimension except `skip`.
+const passesTags = (s, skip) => Object.entries(S.tagFilter).every(([d, v]) => +d === skip || v.includes(srcTags(srcOf(s.src))[d]));
 const isChatSrc = id => (srcOf(id) || {}).kind === 'chat';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function fmtSecs(n) {
@@ -263,20 +271,20 @@ async function load(changed) {
   if (!S.sub) S.sub = (await getJson('/api/pricing').catch(() => ({}))).subscription || null;
   if (r.name === 'list') {
     const d = await getJson('/api/sessions');
-    S.sessions = d.sessions; S.sources = d.sources; S.today = d.today;
+    S.sessions = d.sessions; S.sources = d.sources; S.dimensions = d.dimensions || []; S.today = d.today;
     if (changed) changed.forEach(k => S.flash.add(k));
     renderList();
   } else if (r.name === 'session') {
     const key = r.src + '/' + r.p + '/' + r.s;
     if (changed && !changed.includes(key)) return;
-    if (!S.sources.length) S.sources = (await getJson('/api/sessions')).sources;
+    if (!S.sources.length) ({ sources: S.sources, dimensions: S.dimensions = [] } = await getJson('/api/sessions'));
     try { S.detail = await getJson(`/api/session?src=${encodeURIComponent(r.src)}&p=${encodeURIComponent(r.p)}&s=${encodeURIComponent(r.s)}`); }
     catch { $view.innerHTML = '<p class="muted">Session not found.</p>'; return; }
     renderSession(key, S.detailKey === key);
     S.detailKey = key;
   } else {
     [S.usage, S.analysis] = await Promise.all([getJson('/api/usage'), getJson('/api/usage-analysis').catch(() => null)]);
-    if (!S.sources.length) S.sources = (await getJson('/api/sessions')).sources;
+    if (!S.sources.length) ({ sources: S.sources, dimensions: S.dimensions = [] } = await getJson('/api/sessions'));
     renderUsage();
   }
 }
@@ -287,7 +295,7 @@ function renderList() {
     $view.innerHTML = `
       <h1>Sessions</h1><div class="sub" id="list-sub"></div>
       <div class="tiles" id="list-tiles"></div>
-      <div class="controls"><span class="seg" id="src-seg" hidden></span>
+      <div class="controls"><span id="src-segs" class="controls" style="margin:0"></span>
         <input type="search" id="q" placeholder="Filter by title, prompt, or folder" value="${esc(S.filter)}"></div>
       <div class="tablewrap"><table>
         <thead><tr><th>Session</th><th>Last active</th><th class="num hide-sm">Prompts</th><th class="num hide-sm">API calls</th><th class="num">Tokens</th><th class="num">Est. cost</th>${discTh()}</tr></thead>
@@ -296,21 +304,33 @@ function renderList() {
     document.getElementById('list-body').addEventListener('click', e => {
       const tr = e.target.closest('tr[data-href]'); if (tr && !e.target.closest('a')) location.hash = tr.dataset.href;
     });
-    document.getElementById('src-seg').addEventListener('click', e => {
-      const b = e.target.closest('button[data-src]'); if (b) { S.srcFilter = b.dataset.src; renderList(); }
+    document.getElementById('src-segs').addEventListener('click', e => {
+      const b = e.target.closest('button[data-dim]'); if (!b) return;
+      // "All" clears the row's choice. From All, a tag picks only that tag; after that, tags toggle in and out,
+      // and turning off the last one goes back to All.
+      const d = b.dataset.dim, t = b.dataset.tag, cur = S.tagFilter[d];
+      const next = !t ? [] : !cur ? [t] : cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t];
+      if (next.length) S.tagFilter[d] = next; else delete S.tagFilter[d];
+      renderList();
     });
   }
-  // One button per folder, when there are several.
-  const seg = document.getElementById('src-seg');
-  seg.hidden = !multiSrc();
-  if (multiSrc()) {
-    if (S.srcFilter !== 'all' && !srcOf(S.srcFilter)) S.srcFilter = 'all';
-    const btn = (id, label, n, title) => `<button data-src="${esc(id)}" class="${S.srcFilter === id ? 'on' : ''}" title="${esc(title)}">${esc(label)} <span class="muted">${n}</span></button>`;
-    seg.innerHTML = btn('all', 'All', S.sessions.length, 'Every folder') +
-      S.sources.map(x => btn(x.id, srcName(x), S.sessions.filter(s => s.src === x.id).length, shortPath(x.root))).join('');
+  // A row of buttons per dimension whose folders differ (product, machine, account). Each count applies the
+  // other rows' choices, so a row's counts add up to its "All" count.
+  const dims = filterDims();
+  for (const d of Object.keys(S.tagFilter)) {
+    const kept = dims.includes(+d) ? S.tagFilter[d].filter(t => S.sources.some(x => srcTags(x)[d] === t)) : [];
+    if (kept.length) S.tagFilter[d] = kept; else delete S.tagFilter[d];
   }
+  document.getElementById('src-segs').innerHTML = dims.map(d => {
+    const pool = S.sessions.filter(s => passesTags(s, d));
+    const tags = [...new Set(S.sources.map(x => srcTags(x)[d]).filter(Boolean))];
+    const btn = (tag, label, n, title) => `<button data-dim="${d}" data-tag="${esc(tag)}" class="${(tag ? (S.tagFilter[d] || []).includes(tag) : !S.tagFilter[d]) ? 'on' : ''}" title="${esc(title)}">${esc(label)} <span class="muted">${n}</span></button>`;
+    return '<span class="seg" style="margin:0">' + btn('', 'All', pool.length, S.dimensions[d] ? `Every ${S.dimensions[d]}` : 'Every folder') +
+      tags.map(t => btn(t, t, pool.filter(s => srcTags(srcOf(s.src))[d] === t).length,
+        S.sources.filter(x => srcTags(x)[d] === t).map(x => shortPath(x.root)).join(', '))).join('') + '</span>';
+  }).join('');
   const q = S.filter.toLowerCase();
-  const rows = S.sessions.filter(s => (S.srcFilter === 'all' || s.src === S.srcFilter) &&
+  const rows = S.sessions.filter(s => passesTags(s, -1) &&
     (!q || [s.title, s.summary, s.firstPrompt, s.lastPrompt, s.cwd, s.project, srcName(srcOf(s.src))].some(x => x && x.toLowerCase().includes(q))));
   const today = new Date().toDateString();
   let all = 0, assumed = false;
@@ -645,6 +665,23 @@ function renderUsage() {
     const t = u.sources[x.id];
     return t ? `<tr><td>${esc(srcName(x))}${x.label ? ` <span class="muted">${esc(shortPath(x.root))}</span>` : ''}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t.cost, t.assumed)}</tr>` : '';
   }).join('') : '';
+  // Usage by product, machine and account, when every Claude Code folder's label has all three tags. Chat
+  // exports have no token counts, so they're left out.
+  const codeSrcs = S.sources.filter(x => x.kind !== 'chat');
+  const dimTables = u.sources && codeSrcs.length > 1 && codeSrcs.every(x => (x.tags || []).length === S.dimensions.length)
+    ? S.dimensions.map((name, d) => {
+      const by = new Map();
+      for (const x of codeSrcs) {
+        const t = u.sources[x.id];
+        if (t) by.set(x.tags[d], by.has(x.tags[d]) ? sumTotals(by.get(x.tags[d]), t) : t);
+      }
+      if (by.size < 2) return '';
+      const rows = [...by].sort((a, b) => b[1].cost - a[1].cost).map(([tag, t]) =>
+        `<tr><td>${esc(tag)}</td><td class="num">${t.calls}</td><td class="num">${fmtTok(totTok(t))}</td><td class="num">${fmtTok(t.out)}</td><td class="num">${fmtUsd(t.cost, t.assumed)}</td>${discTd(t.cost, t.assumed)}</tr>`).join('');
+      return `<h1 style="margin-top:22px">By ${esc(name)}, all time</h1>
+    <div class="tablewrap"><table><thead><tr><th>${esc(name[0].toUpperCase() + name.slice(1))}</th><th class="num">API calls</th><th class="num">Tokens</th><th class="num">Output</th><th class="num">Est. cost</th>${discTh()}</tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+    }).join('') : '';
   const dayRows = days.slice().reverse().filter(d => d.calls).map(d =>
     `<tr><td>${esc(d.day)}</td><td class="num">${d.calls}</td>${CATS.map(c => `<td class="num">${fmtTok(c.tok(d))}</td>`).join('')}<td class="num">${fmtUsd(d.cost, d.assumed)}</td>${discTd(d.cost, d.assumed)}</tr>`).join('');
 
@@ -673,6 +710,7 @@ function renderUsage() {
     <h1 style="margin-top:22px">By model, all time</h1>
     <div class="tablewrap"><table><thead><tr><th>Model</th><th class="num">API calls</th><th class="num">Tokens</th><th class="num">Output</th><th class="num">Est. cost</th>${discTh()}</tr></thead>
       <tbody>${modelRows}</tbody></table></div>
+    ${dimTables}
     ${srcRows ? `<h1 style="margin-top:22px">By folder, all time</h1>
     <div class="tablewrap"><table><thead><tr><th>Folder</th><th class="num">API calls</th><th class="num">Tokens</th><th class="num">Output</th><th class="num">Est. cost</th>${discTh()}</tr></thead>
       <tbody>${srcRows}</tbody></table></div>` : ''}
