@@ -77,7 +77,7 @@ function hostAllowed(header) {
 }
 
 // ---------- pricing ----------
-const { PRICING, costOf } = require('./lib/pricing');
+const { PRICING, costOf, codexDiscountedCost } = require('./lib/pricing');
 const { normUsage, analysisPath } = require('./lib/usage');
 const { clip, resultText } = require('./lib/text');
 const chats = require('./lib/chats');
@@ -232,7 +232,7 @@ function refreshFile(abs) {
 }
 
 function emptyTotals() {
-  return { in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, planCost: 0, costParts: { in: 0, cw: 0, cr: 0, out: 0 }, unpriced: 0, assumed: false };
+  return { in: 0, out: 0, cr: 0, cw5: 0, cw1h: 0, think: 0, calls: 0, cost: 0, planCost: 0, codexDiscounted: 0, costParts: { in: 0, cw: 0, cr: 0, out: 0 }, unpriced: 0, assumed: false };
 }
 function addCall(t, c) {
   t.in += c.u.in; t.out += c.u.out; t.cr += c.u.cr; t.cw5 += c.u.cw5; t.cw1h += c.u.cw1h; t.think += c.u.think; t.calls++;
@@ -240,6 +240,7 @@ function addCall(t, c) {
   if (k) {
     t.cost += k.cost;
     if (k.plan) t.planCost += k.cost; // what the subscription covers (the Discounted cost column)
+    if (c.codexPlan) t.codexDiscounted += codexDiscountedCost(c.model, c.ts, c.codexPlan, k.cost);
     for (const x in k.parts) t.costParts[x] += k.parts[x];
     if (k.assumed) t.assumed = true;
   } else t.unpriced++;
@@ -375,7 +376,11 @@ function usageDaily() {
       addCall(sources[st.src], c);
     }
   }
-  const out = { days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1)), models, sources, window: null };
+  const codexPlans = {};
+  for (const st of files.values()) {
+    if (st.codexPlan && (!codexPlans[st.src] || st.codexPlan.ts > codexPlans[st.src].ts)) codexPlans[st.src] = st.codexPlan;
+  }
+  const out = { codexPlans, days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1)), models, sources, window: null };
   // Optional: totals inside the current weekly limit window, anchored on a known reset time.
   const anchor = process.env.WEEKLY_RESET_AT && Date.parse(process.env.WEEKLY_RESET_AT);
   if (anchor) {

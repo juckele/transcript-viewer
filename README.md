@@ -155,7 +155,40 @@ a month later, say), the viewer shows the copy with the latest message.
   `subscription` block in `pricing.json`: roughly what the usage costs on the subscription. `apiCreditsPerMonth`
   is how much list-price usage the plan covers in a month, measured from the weekly limit with
   `sampler/analyze.js` (see below); edit it as that changes. It counts only calls to the subscription's
-  `provider` (Anthropic), and shows — where there are none.
+  `provider` (Anthropic). Codex contributes a separate estimate for covered calls. Mixed totals sum the
+  estimates for both providers. A dash means no covered cost.
+
+### Codex subscription value (December 7, 2026)
+
+Usage shows the latest plan recorded by each Codex source. The December 7 logs show the move from Plus to
+Pro. For GPT-6.2 Sol and Astra from December 3 onward, the viewer prices each call using the plan in its
+meter snapshot. Calls without a recognized plan or measured model still count toward API list cost.
+
+| Monthly plan | Estimated monthly API value at full weekly use |
+|---|---|
+| Plus ($20) | $186 in the benchmark, about $228 in a 36-account sample |
+| Pro ($100) | About $2,200 on Sol |
+| Pro ($200) | $4,484 on Sol or $3,538 on Astra |
+| Pro ($500) | About $11,000 on Sol |
+
+[SemiAnalysis’s December 3 comparison](https://x.com/SemiAnalysis_/status/2128294234667016659) gives
+9.3 API dollars per subscription dollar on Plus and about 22 on Sol across the Pro tiers. Its Pro 200
+Astra benchmark gives 17.7. The $100 and $500 figures scale the Sol multiple by the fee. The viewer uses
+those full-use ratios to estimate a share of the subscription fee. Actual monthly spend is the fee plus
+any purchased usage. [Eligible ChatGPT use shares the allowance](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-usage-limits).
+
+The estimates have changed along with the plans and the measurement method:
+
+- In June, running long coding tasks to the weekly limit implied up to $14,000 per month on the then-$200
+  plan. [June experiment](https://www.tomsguide.com/ai/the-math-doesnt-work-why-your-usd200-ai-subscription-is-secretly-worth-thousands)
+- By autumn, trackers priced uncached input, cache reads and output in local logs and compared the sum
+  with the change in the weekly meter. One found a median $67 Plus week from August onward.
+  [FinOps LLM](https://finopsllm.com/research/codex-usage-limits-chatgpt-pro)
+- After the November 26 metering fix, SemiAnalysis’s Pro 200 estimate fell from $5,980 to $4,484 on Sol
+  and from $5,998 to $3,538 on Astra. Wokey’s Plus median for the week ending December 7 was $53.
+  Its $1,095 Pro 200 week ended November 23, before the fix.
+  [December benchmark](https://x.com/SemiAnalysis_/status/2128294234667016659) · [Weekly sample](https://wokey.ai/codex-usage-limits)
+
 
 ## Usage sampler
 
