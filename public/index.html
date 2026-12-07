@@ -76,6 +76,10 @@ tbody tr.row:hover { background: var(--surface-2); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-right: 10px; }
 .seg button { border: 0; background: var(--surface); color: var(--ink-2); padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
 .seg button.on { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+/* "All" is a shortcut that sets the tags beside it, not a toggle, so it looks like a link and never lights up. */
+.tag-row { display: inline-flex; align-items: center; gap: 2px; padding: 3px 3px 3px 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+button.tag-all { border: 0; background: none; color: var(--accent); padding: 5px 6px; font: inherit; font-size: 13px; cursor: pointer; }
+button.tag-all:hover { text-decoration: underline; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 
 /* conversation */
@@ -201,7 +205,8 @@ const srcBadge = id => {
 const srcTags = x => x ? (x.tags && x.tags.length ? x.tags : [srcName(x)]) : [];
 // Dimensions whose folders don't all have the same tag get a row of filter buttons.
 const filterDims = () => multiSrc() ? [0, 1, 2].filter(d => new Set(S.sources.map(x => srcTags(x)[d]).filter(Boolean)).size > 1) : [];
-// S.tagFilter[d] is the list of tags chosen in dimension d; no entry means all of them.
+// S.tagFilter[d] is the list of tags picked in dimension d. Picking none shows everything, the same as picking
+// them all; no entry means none.
 // Whether a session's folder has one of the chosen tags in every dimension except `skip`.
 const passesTags = (s, skip) => Object.entries(S.tagFilter).every(([d, v]) => +d === skip || v.includes(srcTags(srcOf(s.src))[d]));
 const isChatSrc = id => (srcOf(id) || {}).kind === 'chat';
@@ -308,10 +313,12 @@ function renderList() {
     });
     document.getElementById('src-segs').addEventListener('click', e => {
       const b = e.target.closest('button[data-dim]'); if (!b) return;
-      // "All" clears the row's choice. From All, a tag picks only that tag; after that, tags toggle in and out,
-      // and turning off the last one goes back to All.
-      const d = b.dataset.dim, t = b.dataset.tag, cur = S.tagFilter[d];
-      const next = !t ? [] : !cur ? [t] : cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t];
+      // A tag turns on or off. "All" has no state of its own: it turns every tag in the row on, or off if they're
+      // all on already.
+      const d = b.dataset.dim, t = b.dataset.tag, cur = S.tagFilter[d] || [];
+      const all = [...new Set(S.sources.map(x => srcTags(x)[d]).filter(Boolean))];
+      const next = t ? (cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t])
+        : all.every(x => cur.includes(x)) ? [] : all;
       if (next.length) S.tagFilter[d] = next; else delete S.tagFilter[d];
       renderList();
     });
@@ -326,10 +333,10 @@ function renderList() {
   document.getElementById('src-segs').innerHTML = dims.map(d => {
     const pool = S.sessions.filter(s => passesTags(s, d));
     const tags = [...new Set(S.sources.map(x => srcTags(x)[d]).filter(Boolean))];
-    const btn = (tag, label, n, title) => `<button data-dim="${d}" data-tag="${esc(tag)}" class="${(tag ? (S.tagFilter[d] || []).includes(tag) : !S.tagFilter[d]) ? 'on' : ''}" title="${esc(title)}">${esc(label)} <span class="muted">${n}</span></button>`;
-    return '<span class="seg" style="margin:0">' + btn('', 'All', pool.length, S.dimensions[d] ? `Every ${S.dimensions[d]}` : 'Every folder') +
-      tags.map(t => btn(t, t, pool.filter(s => srcTags(srcOf(s.src))[d] === t).length,
-        S.sources.filter(x => srcTags(x)[d] === t).map(x => shortPath(x.root)).join(', '))).join('') + '</span>';
+    const btn = (tag, label, n, title) => `<button data-dim="${d}" data-tag="${esc(tag)}" class="${tag ? ((S.tagFilter[d] || []).includes(tag) ? 'on' : '') : 'tag-all'}" title="${esc(title)}">${esc(label)} <span class="muted">${n}</span></button>`;
+    return '<span class="tag-row">' + btn('', 'All', pool.length, `Turn every ${S.dimensions[d] || 'folder'} on, or off if they're all on`) +
+      '<span class="seg" style="margin:0">' + tags.map(t => btn(t, t, pool.filter(s => srcTags(srcOf(s.src))[d] === t).length,
+        S.sources.filter(x => srcTags(x)[d] === t).map(x => shortPath(x.root)).join(', '))).join('') + '</span></span>';
   }).join('');
   const q = S.filter.toLowerCase();
   const rows = S.sessions.filter(s => passesTags(s, -1) &&
