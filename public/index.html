@@ -303,7 +303,7 @@ async function load(changed) {
 function renderList() {
   if (!document.getElementById('list-body')) {
     $view.innerHTML = `
-      <h1>Sessions</h1><div class="sub" id="list-sub"></div>
+      <h1>Sessions</h1>
       <div class="controls"><span id="src-segs" class="controls" style="margin:0"></span>
         <input type="search" id="q" placeholder="Filter by title, prompt, or folder" value="${esc(S.filter)}"></div>
       <div class="tiles" id="list-tiles"></div>
@@ -354,8 +354,6 @@ function renderList() {
     if (s.today) td = td ? sumTotals(td, s.today) : s.today;
   }
   td ||= { calls: 0, cost: 0 };
-  const where = S.sources.map(x => (multiSrc() && x.label ? x.label + ' ' : '') + shortPath(x.root)).join(', ');
-  document.getElementById('list-sub').textContent = `${rows.length} session${rows.length === 1 ? '' : 's'} in ${where} · updates live`;
   const active = rows.filter(s => new Date(s.lastTs).toDateString() === today).length;
   document.getElementById('list-tiles').innerHTML =
     tile('Sessions', rows.length, `${active} active today`) +
