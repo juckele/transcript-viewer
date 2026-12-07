@@ -9,6 +9,12 @@
     "apiCreditsPerMonth": 6000,
     "provider": "anthropic"
   },
+  "codexSubscription": {
+    "_note": "Full-use API dollars per subscription dollar, estimated by SemiAnalysis on 2026-12-03 after the November 26 metering correction. Plus is a plan-wide approximation. Only the measured GPT-6.2 models are covered.",
+    "from": "2026-12-03",
+    "plus": 9.3,
+    "pro": { "gpt-6.2-sol": 22.4, "gpt-6.2-astra": 17.7 }
+  },
   "models": {
     "claude-fable-5-2": { "input": 8, "output": 40, "cacheRead": 0.2 },
     "claude-fable-5-1": { "input": 10, "output": 50, "cacheRead": 0.25 },

@@ -171,10 +171,13 @@ function fmtUsd(n, assumed) {
 // Discounted cost: list cost scaled by what the subscription costs per dollar of API usage it covers
 // (pricing.json "subscription"). Rendered bold in its own column.
 const discFactor = () => S.sub && S.sub.apiCreditsPerMonth ? S.sub.monthlyPrice / S.sub.apiCreditsPerMonth : null;
-const discTitle = () => S.sub ? `List cost × ${S.sub.monthlyPrice} ÷ ${S.sub.apiCreditsPerMonth.toLocaleString()}: the ${S.sub.plan} plan's price over the API usage we estimate it covers per month. Only calls the plan covers (${S.sub.provider || 'anthropic'} models) count; — means none.` : '';
+const discTitle = () => 'Estimated at full use of the configured plans. Claude uses the monthly fee divided by estimated monthly API value. Codex uses the December 2026 estimates for the plan recorded with each call. A dash means no covered usage.';
 const discTh = () => `<th class="num" title="${esc(discTitle())}">Discounted cost</th>`;
-// The discounted cost of the calls the subscription covers (t.planCost); other providers' calls aren't in it.
-const discCost = t => discFactor() == null || !t || (!t.planCost && (t.cost || t.unpriced)) ? null : (t.planCost || 0) * discFactor();
+function discCost(t) {
+  if (!t) return null;
+  const cost = (t.planCost || 0) * (discFactor() || 0) + (t.codexDiscounted || 0);
+  return !cost && (t.cost || t.unpriced) ? null : cost;
+}
 const discTd = t => `<td class="num disc">${discCost(t) == null ? '—' : fmtUsd(discCost(t), t.assumed)}</td>`;
 function rel(ts) {
   if (!ts) return '';
@@ -189,7 +192,7 @@ const when = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: '
 const totTok = t => t.in + t.out + t.cr + t.cw5 + t.cw1h;
 function sumTotals(a, b) {
   return { in: a.in + b.in, out: a.out + b.out, cr: a.cr + b.cr, cw5: a.cw5 + b.cw5, cw1h: a.cw1h + b.cw1h, think: a.think + b.think,
-    calls: a.calls + b.calls, cost: a.cost + b.cost, planCost: (a.planCost || 0) + (b.planCost || 0), assumed: a.assumed || b.assumed, unpriced: a.unpriced + b.unpriced };
+    calls: a.calls + b.calls, cost: a.cost + b.cost, planCost: (a.planCost || 0) + (b.planCost || 0), codexDiscounted: (a.codexDiscounted || 0) + (b.codexDiscounted || 0), assumed: a.assumed || b.assumed, unpriced: a.unpriced + b.unpriced };
 }
 function shortPath(p) { return p ? p.replace(/^\/(Users|home)\/[^/]+/, '~') : ''; }
 // Transcript folders (CLAUDE_PROJECTS_DIRS). With more than one, each session shows its folder's label.
@@ -351,7 +354,7 @@ function renderList() {
   document.getElementById('list-tiles').innerHTML =
     tile('Sessions', S.sessions.length, `${active} active today`) +
     tile('Est. cost, today', fmtUsd(td.cost, td.assumed), `${td.calls} API calls, list prices`) +
-    tile('Discounted cost, today', discCost(td) == null ? '—' : fmtUsd(discCost(td), td.assumed), S.sub ? `${S.sub.plan} plan rates, its calls only` : 'no subscription in pricing.json') +
+    tile('Discounted cost, today', discCost(td) == null ? '—' : fmtUsd(discCost(td), td.assumed), 'Estimated at full use of covered plans') +
     tile('Est. cost, all logged sessions', fmtUsd(all, assumed), 'list prices, incl. subagents');
   document.getElementById('list-body').innerHTML = rows.map(s => {
     const t = sumTotals(s.main, s.sub);
@@ -619,6 +622,19 @@ function analysisSection() {
       <tbody>${winRows || '<tr><td colspan="5" class="muted">None yet.</td></tr>'}</tbody></table></div></details>`;
 }
 
+function codexValueSection(u) {
+  const plans = Object.entries(u.codexPlans || {});
+  if (!plans.length) return '';
+  const labels = plans.map(([src, entry]) => {
+    const source = S.sources.find(s => String(s.id) === src);
+    const prefix = plans.length > 1 ? esc(source?.label || src) + ' · ' : '';
+    return prefix + (entry.plan ? 'ChatGPT ' + esc(entry.plan) : 'unknown');
+  });
+  return `<h1 style="margin-top:22px">Codex subscription value</h1>
+    <div class="sub">Latest recorded plan: ${labels.join(', ')}. December 2026 estimates put full use of Pro at about $22 of API usage per subscription dollar on GPT-6.2 Sol and $18 on GPT-6.2 Astra. Plus measured about $9–$11 per dollar. Eligible ChatGPT activity shares the allowance.
+    <a href="https://x.com/SemiAnalysis_/status/2128294234667016659">December 3 benchmark</a> · <a href="https://wokey.ai/codex-usage-limits">Weekly measurements</a></div>`;
+}
+
 function renderUsage() {
   const u = S.usage;
   const days = dayList(u.days, S.range);
@@ -723,6 +739,7 @@ function renderUsage() {
     ${srcRows ? `<h1 style="margin-top:22px">By folder, all time</h1>
     <div class="tablewrap"><table><thead><tr><th>Folder</th><th class="num">API calls</th><th class="num">Tokens</th><th class="num">Output</th><th class="num">Est. cost</th>${discTh()}</tr></thead>
       <tbody>${srcRows}</tbody></table></div>` : ''}
+    ${codexValueSection(u)}
     ${analysisSection()}`;
 
   $view.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = b.dataset.range === 'all' ? 'all' : +b.dataset.range; renderUsage(); });
