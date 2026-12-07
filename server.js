@@ -322,7 +322,7 @@ function chatDetail(src, project, uuid) {
   const summary = chatSummaries().find(s => s.key === sessionKey(src.id, project, uuid)) || null;
   return { summary, chat: true, ...chats.buildChat(c), subagents: [] };
 }
-function sessionSummaries() {
+function sessionSummaries(day, dayTotal) {
   const byKey = new Map();
   for (const st of files.values()) {
     const key = sessionKey(st.src, st.project, st.session);
@@ -337,7 +337,14 @@ function sessionSummaries() {
     if (st.lastTs && (!s.lastTs || st.lastTs > s.lastTs)) s.lastTs = st.lastTs;
     if (st.firstTs && (!s.firstTs || st.firstTs < s.firstTs)) s.firstTs = st.firstTs;
     const tot = st.kind === 'main' ? s.main : s.sub;
-    for (const c of st.calls.values()) { addCall(tot, c); s.models[c.model] = (s.models[c.model] || 0) + 1; }
+    for (const c of st.calls.values()) {
+      addCall(tot, c);
+      s.models[c.model] = (s.models[c.model] || 0) + 1;
+      if (day && c.ts && localDay(c.ts) === day) {
+        addCall(s.today ||= emptyTotals(), c);
+        addCall(dayTotal, c);
+      }
+    }
     if (st.kind === 'main') {
       s.title = st.customTitle || st.agentName || null;
       s.firstPrompt = st.firstPrompt; s.lastPrompt = st.lastPrompt;
@@ -350,13 +357,6 @@ function sessionSummaries() {
 function localDay(ts) {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-// Totals for one local day across every transcript (calls are bucketed by their own timestamp, so a session
-// that started yesterday only counts today's calls).
-function dayTotals(day) {
-  const t = emptyTotals();
-  for (const st of files.values()) for (const c of st.calls.values()) if (c.ts && localDay(c.ts) === day) addCall(t, c);
-  return t;
 }
 function usageDaily() {
   const days = new Map();
@@ -553,7 +553,11 @@ const server = http.createServer((req, res) => {
     req.on('close', () => { clients.delete(res); clearInterval(ping); });
     return;
   }
-  if (p === '/api/sessions') return sendJson(res, { sources: SOURCES, dimensions: DIMENSIONS, sessions: sessionSummaries(), today: dayTotals(localDay(Date.now())) });
+  if (p === '/api/sessions') {
+    const today = emptyTotals();
+    const sessions = sessionSummaries(localDay(Date.now()), today);
+    return sendJson(res, { sources: SOURCES, dimensions: DIMENSIONS, sessions, today });
+  }
   if (p === '/api/usage') return sendJson(res, usageDaily());
   if (p === '/api/pricing') return sendJson(res, PRICING);
   if (p === '/api/usage-analysis') return sendJson(res, usageAnalysis());
