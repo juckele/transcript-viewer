@@ -213,6 +213,14 @@ const filterDims = () => multiSrc() ? [0, 1, 2].filter(d => new Set(S.sources.ma
 // Whether a session's folder has one of the chosen tags in every dimension except `skip`.
 const passesTags = (s, skip) => Object.entries(S.tagFilter).every(([d, v]) => +d === skip || v.includes(srcTags(srcOf(s.src))[d]));
 const isChatSrc = id => (srcOf(id) || {}).kind === 'chat';
+const CHAT_SOURCE_LABELS = {
+  'claude.ai': 'claude.ai chat',
+  'claude.ai/code': 'Claude Code web',
+  'gemini.google.com': 'Gemini chat',
+  'chatgpt.com': 'ChatGPT',
+  'chatgpt.com/codex': 'Codex web',
+};
+const chatLabel = src => CHAT_SOURCE_LABELS[src] || (src ? `${src} chat` : 'claude.ai chat');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function fmtSecs(n) {
   if (n == null) return '';
@@ -365,10 +373,10 @@ function renderList() {
     const href = sessionHref(s);
     const title = s.title || s.firstPrompt || s.session;
     const flash = S.flash.has(s.key) ? ' flash' : '';
-    // claude.ai chats: the export has no token counts, so no calls, tokens or cost.
+    // Web chats: exports have no token counts, so no calls, tokens or cost.
     if (s.chat) return `<tr class="row${flash}" data-href="${href}">
       <td class="title-cell"><div class="t">${srcBadge(s.src)}<a href="${href}">${esc(title)}</a></div>
-        <div class="p">claude.ai chat · ${plural(s.messages, 'message')}${s.toolCalls ? ` · ${plural(s.toolCalls, 'tool call')}` : ''}</div></td>
+        <div class="p">${esc(chatLabel(s.source))} · ${plural(s.messages, 'message')}${s.toolCalls ? ` · ${plural(s.toolCalls, 'tool call')}` : ''}${s.model ? ` · ${esc(s.model)}` : ''}</div></td>
       <td title="${esc(when(s.lastTs))}">${esc(rel(s.lastTs))}</td>
       <td class="num hide-sm">${s.prompts}</td>
       <td class="num hide-sm muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td></tr>`;
@@ -476,7 +484,7 @@ function renderItems(items, results, subByTool, prefix = '') {
       // default view ("Expand items with replies") opens them and leaves silent steps closed.
       const hasText = it.blocks.some(b => b.type === 'text' && b.text.trim());
       const line = usageLine(it, 'span') || (S.detail && S.detail.chat
-        ? `<span class="foot">${esc(['Reply', it.toolCalls ? plural(it.toolCalls, 'tool call') : '', fmtSecs(it.secs)].filter(Boolean).join(' · '))}</span>`
+        ? `<span class="foot">${esc([it.model || 'Reply', it.toolCalls ? plural(it.toolCalls, 'tool call') : '', fmtSecs(it.secs)].filter(Boolean).join(' · '))}</span>`
         : '<span class="foot">Step</span>');
       return `<details class="step" data-k="${esc(prefix)}step:${esc(it.id || ti + '.' + ii)}"><summary>${line}</summary><div class="msg assistant${hasText ? ' has-text' : ''}">${blocks}</div></details>`;
     }).join('');
@@ -543,15 +551,16 @@ const toolbar = () => `<div class="toolbar">
       <button data-x="none" class="${S.expandMode === 'none' ? 'on' : ''}">Collapse all</button>
       <button data-x="replies" class="${S.expandMode === 'replies' ? 'on' : ''}">Expand items with replies</button>
     </div>`;
-// A claude.ai chat: no token counts, so message counts instead of cost tiles.
+// A web chat: no token counts, so message counts instead of cost tiles.
 function renderChat(key, isUpdate, s, src, state) {
   const d = S.detail;
   const thinking = d.items.reduce((a, it) => a + (it.blocks || []).filter(b => b.type === 'thinking').length, 0);
   const summaryOpen = state.open.has('chatsummary') ? ' open' : '';
+  const openLink = s.url && /^https:\/\//.test(s.url) ? ` · <a href="${esc(s.url)}" target="_blank" rel="noopener">open original</a>` : '';
   $view.innerHTML = `
     <div class="sub"><a href="#/">← Sessions</a></div>
     <h1>${srcBadge(src)}${esc(s.title || s.firstPrompt || key)}</h1>
-    <div class="sub">claude.ai chat · started ${esc(when(s.firstTs))} · last message ${esc(rel(s.lastTs))}${s.exportDir ? ` · from ${esc(shortPath(s.exportDir))}` : ''}</div>
+    <div class="sub">${esc(chatLabel(s.source))} · started ${esc(when(s.firstTs))} · last message ${esc(rel(s.lastTs))}${s.model ? ` · ${esc(s.model)}` : ''}${s.exportDir ? ` · from ${esc(shortPath(s.exportDir))}` : ''}${openLink}</div>
     <div class="tiles">
       ${tile('Prompts', s.prompts, '')}
       ${tile('Messages', s.messages, s.otherBranches ? `${s.otherBranches} more on other branches, not shown` : 'one branch')}
@@ -559,7 +568,7 @@ function renderChat(key, isUpdate, s, src, state) {
       ${tile('Thinking blocks', thinking, '')}
       ${tile('Est. cost', '—', 'the export has no token counts')}
     </div>
-    ${s.summary ? `<details class="meta" data-k="chatsummary"${summaryOpen}><summary>claude.ai's summary of this chat</summary><div class="md">${md(s.summary)}</div></details>` : ''}
+    ${s.summary ? `<details class="meta" data-k="chatsummary"${summaryOpen}><summary>${esc(s.source || 'claude.ai')}'s summary of this chat</summary><div class="md">${md(s.summary)}</div></details>` : ''}
     ${toolbar()}
     ${renderItems(d.items, d.results, {})}`;
   afterRender(isUpdate, state);

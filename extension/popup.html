@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Transcript Viewer Exporter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="hdr">
+    <div class="title-row">
+      <span class="logo">TV</span>
+      <h1>Transcript Viewer Exporter</h1>
+    </div>
+    <div class="badge-row">
+      <span id="site-badge" class="badge muted">Checking tab…</span>
+      <span id="account-badge" class="badge hidden"></span>
+      <button id="dest-badge" class="badge badge-btn hidden" type="button"></button>
+    </div>
+  </header>
+
+  <main id="unsupported" class="card hidden">
+    <p>Open a conversation in one of these supported web apps:</p>
+    <ul>
+      <li><code>claude.ai</code> (chats &amp; <code>/code</code>)</li>
+      <li><code>gemini.google.com</code></li>
+      <li><code>chatgpt.com</code> (ChatGPT &amp; <code>/codex</code>)</li>
+    </ul>
+  </main>
+
+  <main id="controls" class="hidden">
+    <section class="card">
+      <div class="btn-row">
+        <button id="btn-current" class="btn primary">Extract current chat</button>
+      </div>
+      <div id="current-hint" class="hint"></div>
+    </section>
+
+    <section id="bulk-section" class="card hidden">
+      <div class="section-head">
+        <h2>Find &amp; export chats</h2>
+        <span id="known-count" class="muted small"></span>
+      </div>
+
+      <div class="btn-row" style="margin-bottom: 8px;">
+        <button id="btn-scan" class="btn">Scan for new &amp; updated</button>
+      </div>
+
+      <div id="scan-summary" class="summary-bar hidden"></div>
+
+      <div id="picker-wrap" class="hidden">
+        <div class="picker-toolbar">
+          <div class="mini-btns">
+            <button id="pick-new" class="mini-btn" type="button">New &amp; updated</button>
+            <button id="pick-all" class="mini-btn" type="button">All</button>
+            <button id="pick-none" class="mini-btn" type="button">None</button>
+          </div>
+          <label class="small muted check-inline">
+            <input id="show-exported" type="checkbox">
+            <span>Show exported</span>
+          </label>
+        </div>
+        <div id="chat-list" class="chat-list"></div>
+      </div>
+
+      <div id="quick-limit-row" class="row">
+        <label for="bulk-limit">Quick export</label>
+        <select id="bulk-limit">
+          <option value="new" selected>New &amp; updated only</option>
+          <option value="10">Last 10</option>
+          <option value="25">Last 25</option>
+          <option value="50">Last 50</option>
+          <option value="0">All chats</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label for="bulk-mode">Output</label>
+        <select id="bulk-mode">
+          <option value="combined" selected>One combined .tv.json</option>
+          <option value="individual">One .tv.json per chat</option>
+        </select>
+      </div>
+
+      <div class="btn-row">
+        <button id="btn-bulk" class="btn primary">Export chats</button>
+        <button id="btn-cancel" class="btn danger hidden">Cancel</button>
+      </div>
+
+      <div id="progress-wrap" class="progress-wrap hidden">
+        <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
+        <div id="progress-text" class="hint"></div>
+      </div>
+    </section>
+
+    <div id="gemini-note" class="hint hidden">
+      Gemini supports current-tab extraction. Open a chat and click "Extract current chat".
+    </div>
+  </main>
+
+  <div id="status" class="status hidden"></div>
+
+  <section id="last-saved" class="card last-saved hidden">
+    <div class="section-head">
+      <h2>Last saved</h2>
+      <span id="last-saved-when" class="muted small"></span>
+    </div>
+    <div id="last-saved-title" class="saved-title"></div>
+    <code id="last-saved-path" class="saved-path"></code>
+    <div class="btn-row" style="margin-top: 6px;">
+      <button id="btn-reveal" class="btn small-btn" type="button">Show in Finder</button>
+      <button id="btn-copy-path" class="btn small-btn" type="button">Copy path</button>
+    </div>
+  </section>
+
+  <details class="settings">
+    <summary>Settings &amp; known exports</summary>
+    <div class="settings-body">
+      <label class="field">
+        <span>Downloads subfolder</span>
+        <input id="opt-subdir" type="text" placeholder="transcript-viewer">
+      </label>
+      <label class="check">
+        <input id="opt-provider-folders" type="checkbox">
+        <span>Organize by provider (<code>claude/</code>, <code>gemini/</code>, <code>codex/</code>…)</span>
+      </label>
+      <label class="check">
+        <input id="opt-account-folders" type="checkbox">
+        <span>Organize by account ID (e.g. <code>claude/1a2b3c4d/</code>)</span>
+      </label>
+      <label class="check">
+        <input id="opt-overwrite" type="checkbox">
+        <span>Overwrite existing file when re-exporting</span>
+      </label>
+      <button id="btn-open-options" class="btn small-btn" type="button">Connect canonical folder / manage exports…</button>
+      <div class="hint">Connect your Transcript Viewer export folder (e.g. <code>~/claude-exports</code>) so the extension reads existing exports directly and writes new <code>*.tv.json</code> files straight into it.</div>
+    </div>
+  </details>
+
+  <script src="lib/schema.js"></script>
+  <script src="lib/folders.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

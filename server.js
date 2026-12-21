@@ -49,7 +49,8 @@ function parseSources() {
     : [{ kind: 'code', label: '', tags: [], root:path.resolve(expandHome(process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects'))) }];
   // New kinds go at the end: links name a folder by its position.
   const list = [...code, ...parseList(process.env.CLAUDE_CHAT_EXPORTS || '', 'chat', '📱'),
-    ...parseList(process.env.CODEX_DIRS || '', 'codex', '🌀'), ...parseList(process.env.ANTIGRAVITY_DIRS || '', 'antigravity', '♊')];
+    ...parseList(process.env.CODEX_DIRS || '', 'codex', '🌀'), ...parseList(process.env.ANTIGRAVITY_DIRS || '', 'antigravity', '♊'),
+    ...parseList(process.env.WEB_CHAT_DIRS || '', 'chat', '📱')];
   return list.map((s, i) => ({ id: String(i), ...s }));
 }
 const SOURCES = parseSources();
@@ -248,10 +249,21 @@ function addCall(t, c) {
 
 function sessionKey(src, project, session) { return src + '/' + project + '/' + session; }
 
-// ---------- claude.ai chat exports ----------
-// Chats sit under one project name. The same chat in several exports (say, a re-export a month later) is
-// shown once, from the export where it was last active.
-const CHAT_PROJECT = 'claude.ai';
+// ---------- web chat exports ----------
+// Chats sit under one project name per source. The same chat in several exports (say, a re-export a month
+// later) is shown once, from the export where it was last active.
+const CHAT_PROJECTS = {
+  'claude.ai': 'claude.ai',
+  'claude.ai/code': 'claude-code-web',
+  'gemini.google.com': 'gemini',
+  'chatgpt.com': 'chatgpt',
+  'chatgpt.com/codex': 'codex-web',
+};
+function chatProject(source) {
+  if (!source) return 'claude.ai';
+  if (CHAT_PROJECTS[source]) return CHAT_PROJECTS[source];
+  return String(source).replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'chat';
+}
 const chatFiles = new Map(); // abs -> { src, size, mtimeMs, convs: [summary] }
 function refreshChats() {
   const changed = new Set();
@@ -266,7 +278,7 @@ function refreshChats() {
       let convs;
       try { convs = chats.readExport(abs).map(chats.summarize); } catch (e) { console.warn(`Can't read ${abs}:`, e.message); continue; }
       chatFiles.set(abs, { src: src.id, size: stat.size, mtimeMs: stat.mtimeMs, convs });
-      for (const c of convs) changed.add(sessionKey(src.id, CHAT_PROJECT, c.uuid));
+      for (const c of convs) changed.add(sessionKey(src.id, chatProject(c.source), c.uuid));
     }
   }
   for (const abs of [...chatFiles.keys()]) if (!seen.has(abs)) { chatFiles.delete(abs); changed.add(''); }
@@ -290,7 +302,9 @@ function chatSummaries() {
   const out = [];
   for (const src of CHAT_SOURCES) {
     for (const { file, conv: c } of chatIndex(src.id).values()) {
-      out.push({ key: sessionKey(src.id, CHAT_PROJECT, c.uuid), src: src.id, project: CHAT_PROJECT, session: c.uuid, chat: true,
+      const project = chatProject(c.source);
+      out.push({ key: sessionKey(src.id, project, c.uuid), src: src.id, project, session: c.uuid, chat: true,
+        source: c.source, url: c.url, model: c.model,
         title: c.name, summary: c.summary, firstPrompt: c.firstPrompt, lastPrompt: c.lastPrompt, cwd: null, gitBranch: null,
         firstTs: c.firstTs, lastTs: c.lastTs, prompts: c.prompts, messages: c.messages, otherBranches: c.otherBranches,
         toolCalls: c.toolCalls, exportDir: path.dirname(file), subagents: 0, size: 0, main: emptyTotals(), sub: emptyTotals(), models: {} });
@@ -313,9 +327,8 @@ function exportConversations(abs) {
   return parsedExport.byId;
 }
 function chatDetail(src, project, uuid) {
-  if (project !== CHAT_PROJECT) return null;
   const hit = chatIndex(src.id).get(uuid);
-  if (!hit) return null;
+  if (!hit || chatProject(hit.conv.source) !== project) return null;
   let c;
   try { c = exportConversations(hit.file).get(uuid); } catch { return null; }
   if (!c) return null;
@@ -521,12 +534,31 @@ function fullScan() {
   const changed = refreshChats();
   if (changed.size) broadcast({ type: 'changed', sessions: [...changed].filter(Boolean) });
 }
+let chatTimer = null;
+function queueChats() {
+  if (chatTimer) return;
+  chatTimer = setTimeout(() => {
+    chatTimer = null;
+    const changed = refreshChats();
+    if (changed.size) broadcast({ type: 'changed', sessions: [...changed].filter(Boolean) });
+  }, 300);
+}
 function startWatching() {
   for (const src of CODE_SOURCES) {
     try {
       fs.watch(src.root, { recursive: true }, (_evt, name) => {
         if (!name || !name.endsWith('.jsonl')) return;
         queue(path.join(src.root, name));
+      });
+    } catch (e) {
+      console.warn(`fs.watch unavailable for ${src.root}, relying on polling:`, e.message);
+    }
+  }
+  for (const src of CHAT_SOURCES) {
+    try {
+      fs.watch(src.root, { recursive: true }, (_evt, name) => {
+        if (!name || !name.endsWith('.json')) return;
+        queueChats();
       });
     } catch (e) {
       console.warn(`fs.watch unavailable for ${src.root}, relying on polling:`, e.message);
