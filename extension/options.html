@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Transcript Viewer Exporter — Known Exports &amp; Settings</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #0284c7;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #065f46;
+      --err-bg: #fef2f2;
+      --err-fg: #991b1b;
+      --danger: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --fg: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #38bdf8;
+        --ok-bg: #064e3b;
+        --ok-fg: #a7f3d0;
+        --err-bg: #450a0a;
+        --err-fg: #fecaca;
+        --danger: #ef4444;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+      max-width: 760px;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+    }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    h2 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 120ms ease;
+    }
+    .dropzone.drag { border-color: var(--accent); }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    input[type="text"], select {
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font: inherit;
+      font-size: 13px;
+    }
+    .btn {
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--fg);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b1120;
+      font-weight: 600;
+    }
+    .btn.danger {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    .status {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .status.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .status.err { background: var(--err-bg); color: var(--err-fg); }
+    .hidden { display: none; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    tr:last-child td { border-bottom: none; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .muted { color: var(--muted); }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .nick-input { width: 140px; padding: 3px 6px !important; }
+  </style>
+</head>
+<body>
+  <h1>Transcript Viewer Exporter</h1>
+  <p class="sub">Connect Transcript Viewer's canonical export folders so the extension reads existing exports directly and writes new <code>*.tv.json</code> files straight into them.</p>
+
+  <section class="card">
+    <h2>Canonical export folders</h2>
+    <p class="muted" style="margin-top: 0;">For Claude, connect your existing chat exports root (e.g. <code>~/claude-exports</code>). The extension reads <code>conversations.json</code> and <code>*.tv.json</code> inside it to skip already-exported chats, and writes new exports into <code>&lt;account-id&gt;/extension/</code> right beside your dated exports.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Provider</th>
+          <th>Connected folder</th>
+          <th>Access</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="folders-body"></tbody>
+    </table>
+    <div id="folder-status" class="status hidden"></div>
+  </section>
+
+  <section class="card">
+    <h2>Import existing exports (manual fallback)</h2>
+    <p class="muted" style="margin-top: 0;">Select or drop <code>conversations.json</code> (official claude.ai exports) or <code>*.tv.json</code> files. Only lightweight metadata (chat ID, title, updated timestamp, account ID) is stored in the extension — message bodies are never stored.</p>
+    <div id="dropzone" class="dropzone">
+      <strong>Drop JSON files here</strong> or click to browse
+      <input id="file-input" type="file" accept=".json,application/json" multiple class="hidden">
+    </div>
+    <div class="row">
+      <label class="muted" for="import-account">Fallback account/org ID (optional):</label>
+      <input id="import-account" type="text" placeholder="e.g. 1a2b3c4d">
+      <label class="muted" for="import-source">Default source:</label>
+      <select id="import-source">
+        <option value="claude.ai">claude.ai</option>
+        <option value="claude.ai/code">claude.ai/code</option>
+        <option value="chatgpt.com">chatgpt.com</option>
+        <option value="chatgpt.com/codex">chatgpt.com/codex</option>
+        <option value="gemini.google.com">gemini.google.com</option>
+      </select>
+    </div>
+    <div id="import-status" class="status hidden"></div>
+  </section>
+
+  <section class="card">
+    <h2>Known exported chats</h2>
+    <div id="groups-empty" class="muted">No exports tracked yet.</div>
+    <table id="groups-table" class="hidden">
+      <thead>
+        <tr>
+          <th>Source</th>
+          <th>Account / Org</th>
+          <th>Nickname</th>
+          <th>Chats</th>
+          <th>Newest update</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="groups-body"></tbody>
+    </table>
+    <div class="row" style="margin-top: 12px;">
+      <button id="btn-clear-all" class="btn danger" type="button">Clear all tracked exports</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Recent downloads</h2>
+    <div id="recent-empty" class="muted">No downloads yet.</div>
+    <table id="recent-table" class="hidden">
+      <thead>
+        <tr>
+          <th>What</th>
+          <th>Saved path</th>
+          <th>When</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="recent-body"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Storage settings</h2>
+    <label class="field">
+      <span>Subfolder inside each canonical folder / account (blank for root)</span>
+      <input id="opt-ext-subdir" type="text" placeholder="extension">
+    </label>
+    <label class="check">
+      <input id="opt-account-folders" type="checkbox">
+      <span>Organize by account / org ID (e.g. <code>1a2b3c4d/extension/</code>)</span>
+    </label>
+    <label class="field">
+      <span>Fallback Downloads subfolder (used only when no canonical folder is connected)</span>
+      <input id="opt-subdir" type="text" placeholder="transcript-viewer">
+    </label>
+    <label class="check">
+      <input id="opt-provider-folders" type="checkbox">
+      <span>In Downloads fallback, organize by provider (<code>claude/</code>, <code>gemini/</code>, <code>codex/</code>…)</span>
+    </label>
+    <label class="check">
+      <input id="opt-overwrite" type="checkbox">
+      <span>Overwrite existing file when re-exporting (Downloads fallback)</span>
+    </label>
+    <div id="settings-status" class="status ok hidden">Settings saved.</div>
+  </section>
+
+  <script src="lib/schema.js"></script>
+  <script src="lib/folders.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -47,9 +47,10 @@ reply collapse to one line with their cost and tokens; this one is open to show 
 | `ALLOWED_HOSTS` | unset | Extra host names the server answers to, comma-separated (e.g. a LAN name when `HOST` is `0.0.0.0`) |
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Folder of transcripts to read |
 | `CLAUDE_PROJECTS_DIRS` | unset | Several folders to read, separated like `PATH`, each with an optional label before `=` (see below). Replaces `CLAUDE_PROJECTS_DIR`. |
-| `CLAUDE_CHAT_EXPORTS` | unset | Folders of claude.ai chat exports, separated like `PATH`, each with an optional label before `=` (default 📱). See below. |
+| `CLAUDE_CHAT_EXPORTS` | unset | Folders of claude.ai chat exports (and `*.tv.json` web exports), separated like `PATH`, each with an optional label before `=` (default 📱). See below. |
 | `CODEX_DIRS` | unset | Codex homes (`~/.codex`), separated like `PATH`, each with an optional label before `=` (default 🌀). See below. |
 | `ANTIGRAVITY_DIRS` | unset | Antigravity folders (`~/.gemini/antigravity`), the same way (default ♊). See below. |
+| `WEB_CHAT_DIRS` | unset | Folders of web chat exports (`*.tv.json` or `conversations.json`) from the Chrome extension, separated like `PATH`, each with an optional label before `=` (default 📱). See below. |
 | `WEEKLY_RESET_AT` | unset | Any past or future weekly-limit reset time (ISO 8601, e.g. `2026-11-12T01:00:00Z`). When set, the Usage page shows totals for the current weekly window. |
 
 ### Sessions from several computers
@@ -131,6 +132,34 @@ a month later, say), the viewer shows the copy with the latest message.
   the prompt.
 - Chat folders come after the Claude Code folders in the position-based links, so adding a Claude Code folder
   changes chat links.
+
+### Chrome extension (Claude, Gemini, ChatGPT & Codex web)
+
+`extension/` is an unpacked Manifest V3 Chrome extension that extracts web sessions from:
+
+- **Claude**: `claude.ai` chats (current tab + bulk export via Claude's web API, with DOM fallback) and `claude.ai/code` sessions
+- **Gemini**: `gemini.google.com` chats (current tab via DOM extraction, including expanded thinking blocks)
+- **ChatGPT & Codex web**: `chatgpt.com` chats and `chatgpt.com/codex` tasks (current tab + bulk export via ChatGPT's web API, with DOM fallback)
+
+Install it in Chrome:
+
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select the `extension/` folder in this repo.
+3. Open a chat in Claude, Gemini, ChatGPT, or Codex, click the extension icon, and export.
+
+Open **Connect canonical folder / manage exports…** in the popup (the extension's options page) to connect Transcript Viewer's canonical export folder for each provider (for example, your existing `CLAUDE_CHAT_EXPORTS` root like `~/claude-exports`). Once connected, the extension:
+
+- Reads existing `conversations.json` and `*.tv.json` files directly from that folder (caching file size and modification time so unchanged exports aren't re-parsed)
+- Writes new `*.tv.json` exports straight into `<account-id>/extension/` beside your dated exports (skipping the `<account-id>/` segment if you connected that account folder directly)
+- Lets you nickname accounts and inspect recent exports
+
+If no canonical folder is connected for a provider, the extension falls back to `~/Downloads/transcript-viewer/<provider>/<account-id>/` (with a **Show in Finder** button). Point `WEB_CHAT_DIRS` at those folders only if you use the Downloads fallback:
+
+```bash
+WEB_CHAT_DIRS="🦀📱=~/Downloads/transcript-viewer/claude:♊📱=~/Downloads/transcript-viewer/gemini:🌀📱=~/Downloads/transcript-viewer/codex" node server.js
+```
+
+`CLAUDE_CHAT_EXPORTS` also reads `*.tv.json` files alongside `conversations.json`.
 
 ## How the numbers are calculated
 
