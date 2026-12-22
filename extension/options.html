@@ -146,19 +146,16 @@
   <p class="sub">Connect Transcript Viewer's canonical export folders so the extension reads existing exports directly and writes new <code>*.tv.json</code> files straight into them.</p>
 
   <section class="card">
-    <h2>Canonical export folders</h2>
-    <p class="muted" style="margin-top: 0;">For Claude, connect your existing chat exports root (e.g. <code>~/claude-exports</code>). The extension reads <code>conversations.json</code> and <code>*.tv.json</code> inside it to skip already-exported chats, and writes new exports into <code>&lt;account-id&gt;/extension/</code> right beside your dated exports.</p>
-    <table>
-      <thead>
-        <tr>
-          <th>Provider</th>
-          <th>Connected folder</th>
-          <th>Access</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody id="folders-body"></tbody>
-    </table>
+    <h2>Canonical export folder</h2>
+    <p class="muted" style="margin-top: 0;">Connect one root folder for all web exports (for example, <code>~/transcript-viewer-web-exports</code>). The extension reads existing <code>conversations.json</code> and <code>*.tv.json</code> files inside it to skip already-exported chats, and writes new exports into <code>&lt;provider&gt;/&lt;account-id&gt;/extension/</code>.</p>
+    <div id="root-folder-row" class="row" style="justify-content: space-between; margin-top: 12px;">
+      <div>
+        <strong id="root-folder-name" class="muted">Not connected (Downloads fallback)</strong>
+        <div id="root-folder-perm" class="muted" style="font-size: 12px;"></div>
+      </div>
+      <div id="root-folder-actions" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+    </div>
+    <p class="muted" style="font-size: 12px; margin-bottom: 0;">Layout: <code>claude/&lt;org&gt;/extension/</code>, <code>claude-code/&lt;org&gt;/extension/</code>, <code>gemini/&lt;acct&gt;/extension/</code>, <code>chatgpt/&lt;acct&gt;/extension/</code>, <code>codex/&lt;acct&gt;/extension/</code></p>
     <div id="folder-status" class="status hidden"></div>
   </section>
 
@@ -228,16 +225,16 @@
       <input id="opt-ext-subdir" type="text" placeholder="extension">
     </label>
     <label class="check">
+      <input id="opt-provider-folders" type="checkbox">
+      <span>Organize by provider subfolder (<code>claude/</code>, <code>gemini/</code>, <code>codex/</code>…)</span>
+    </label>
+    <label class="check">
       <input id="opt-account-folders" type="checkbox">
-      <span>Organize by account / org ID (e.g. <code>1a2b3c4d/extension/</code>)</span>
+      <span>Organize by account / org ID (e.g. <code>claude/1a2b3c4d/extension/</code>)</span>
     </label>
     <label class="field">
       <span>Fallback Downloads subfolder (used only when no canonical folder is connected)</span>
       <input id="opt-subdir" type="text" placeholder="transcript-viewer">
-    </label>
-    <label class="check">
-      <input id="opt-provider-folders" type="checkbox">
-      <span>In Downloads fallback, organize by provider (<code>claude/</code>, <code>gemini/</code>, <code>codex/</code>…)</span>
     </label>
     <label class="check">
       <input id="opt-overwrite" type="checkbox">

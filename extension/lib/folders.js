@@ -110,9 +110,36 @@
     return list;
   }
 
+  const ROOT_KEY = 'root';
+
+  const FOLDER_TO_SOURCE = {
+    claude: 'claude.ai',
+    'claude-code': 'claude.ai/code',
+    gemini: 'gemini.google.com',
+    chatgpt: 'chatgpt.com',
+    codex: 'chatgpt.com/codex',
+  };
+
+  async function saveRootFolderHandle(handle) {
+    return saveFolderHandle(ROOT_KEY, handle);
+  }
+
+  async function getRootFolderHandle(fallbackSource) {
+    const rootHandle = await getFolderHandle(ROOT_KEY);
+    if (rootHandle) return rootHandle;
+    if (fallbackSource) return getFolderHandle(fallbackSource);
+    return null;
+  }
+
+  async function deleteRootFolderHandle() {
+    return deleteFolderHandle(ROOT_KEY);
+  }
+
   // Scan a connected canonical folder for existing exports and return lightweight index entries.
+  // Infers provider source from top-level folder names (claude/, gemini/, chatgpt/, codex/, claude-code/)
+  // and account/org ID from 8-hex-char folder names (either <acct>/... or <provider>/<acct>/...).
   // Uses fileCache ({ [relPath]: { size, lastModified } }) to skip unchanged files like large exports.
-  async function scanFolderForExports(dirHandle, source, fileCache, schema) {
+  async function scanFolderForExports(dirHandle, defaultSource, fileCache, schema) {
     const s = schema || root.__TV_SCHEMA__;
     const cache = { ...(fileCache || {}) };
     const found = await findExportFiles(dirHandle, 4);
@@ -132,11 +159,15 @@
         }
         const text = await file.text();
         const data = JSON.parse(text);
-        // Infer account/org folder prefix if the file sits under <8-hex-chars>/...
-        const topSeg = item.relPath.includes('/') ? item.relPath.split('/')[0] : '';
-        const inferredAcct = /^[0-9a-f]{8}$/i.test(topSeg) ? topSeg : null;
+        const segs = item.relPath.split('/');
+        const firstSeg = segs.length > 1 ? segs[0] : '';
+        const secondSeg = segs.length > 2 ? segs[1] : '';
+        const inferredSource = FOLDER_TO_SOURCE[firstSeg.toLowerCase()] || FOLDER_TO_SOURCE[dirHandle.name.toLowerCase()] || defaultSource || 'claude.ai';
+        const inferredAcct = /^[0-9a-f]{8}$/i.test(firstSeg)
+          ? firstSeg
+          : (/^[0-9a-f]{8}$/i.test(secondSeg) ? secondSeg : null);
         const parsed = s.indexEntriesFromExportData(data, {
-          source,
+          source: inferredSource,
           account_id: inferredAcct,
           origin: 'folder',
           filename: `${dirHandle.name}/${item.relPath}`,
@@ -185,10 +216,15 @@
   }
 
   const api = {
+    ROOT_KEY,
+    FOLDER_TO_SOURCE,
     saveFolderHandle,
     getFolderHandle,
     listFolderHandles,
     deleteFolderHandle,
+    saveRootFolderHandle,
+    getRootFolderHandle,
+    deleteRootFolderHandle,
     checkPermission,
     ensurePermission,
     findExportFiles,

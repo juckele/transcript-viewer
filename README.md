@@ -147,17 +147,21 @@ Install it in Chrome:
 2. Click **Load unpacked** and select the `extension/` folder in this repo.
 3. Open a chat in Claude, Gemini, ChatGPT, or Codex, click the extension icon, and export.
 
-Open **Connect canonical folder / manage exports…** in the popup (the extension's options page) to connect Transcript Viewer's canonical export folder for each provider (for example, your existing `CLAUDE_CHAT_EXPORTS` root like `~/claude-exports`). Once connected, the extension:
+Open **Connect canonical folder / manage exports…** in the popup (the extension's options page) to connect one root export folder (for example, `~/transcript-viewer-web-exports`). Once connected, the extension:
 
-- Reads existing `conversations.json` and `*.tv.json` files directly from that folder (caching file size and modification time so unchanged exports aren't re-parsed)
-- Writes new `*.tv.json` exports straight into `<account-id>/extension/` beside your dated exports (skipping the `<account-id>/` segment if you connected that account folder directly)
+- Reads existing `conversations.json` and `*.tv.json` files directly from that folder (inferring provider from top-level subfolders and account ID from 8-hex-char subfolders, and caching file size and modification time so unchanged exports aren't re-parsed)
+- Writes new `*.tv.json` exports straight into `<provider>/<account-id>/extension/` (`claude/`, `claude-code/`, `gemini/`, `chatgpt/`, `codex/`), omitting duplicate segments if you connected a provider or account subfolder directly
 - Lets you nickname accounts and inspect recent exports
 
-If no canonical folder is connected for a provider, the extension falls back to `~/Downloads/transcript-viewer/<provider>/<account-id>/` (with a **Show in Finder** button). Point `WEB_CHAT_DIRS` at those folders only if you use the Downloads fallback:
+Point `CLAUDE_CHAT_EXPORTS` and `WEB_CHAT_DIRS` at the subfolders so each provider (and account) keeps its tags:
 
 ```bash
-WEB_CHAT_DIRS="🦀📱=~/Downloads/transcript-viewer/claude:♊📱=~/Downloads/transcript-viewer/gemini:🌀📱=~/Downloads/transcript-viewer/codex" node server.js
+CLAUDE_CHAT_EXPORTS="🦀📱🧍=~/transcript-viewer-web-exports/claude/<personal-org>:🦀📱🌱=~/transcript-viewer-web-exports/claude/<work-org>" \
+WEB_CHAT_DIRS="🦀📱=~/transcript-viewer-web-exports/claude-code:♊📱=~/transcript-viewer-web-exports/gemini:🌀📱=~/transcript-viewer-web-exports/chatgpt:🌀📱=~/transcript-viewer-web-exports/codex" \
+node server.js
 ```
+
+If no canonical folder is connected, the extension falls back to `~/Downloads/transcript-viewer/<provider>/<account-id>/` (with a **Show in Finder** button).
 
 `CLAUDE_CHAT_EXPORTS` also reads `*.tv.json` files alongside `conversations.json`.
 

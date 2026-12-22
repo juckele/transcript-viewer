@@ -58,22 +58,35 @@ describe('extension/lib/schema.js', () => {
 
     const canonicalRoot = schema.buildCanonicalRelativePath(
       { uuid: 'abcdef1234567890', source: 'claude.ai', account_id: '12345678-aaaa-bbbb-cccc-ddddeeeeffff', name: 'Hello', updated_at: '2026-12-21T12:00:00Z' },
-      { rootFolderName: 'claude-exports', accountSubfolders: true, extensionSubdir: 'extension' }
+      { rootFolderName: 'transcript-viewer-web-exports', providerSubfolders: true, accountSubfolders: true, extensionSubdir: 'extension' }
     );
-    assert.equal(canonicalRoot, '12345678/extension/2026-12-21-hello-abcdef123456.tv.json');
+    assert.equal(canonicalRoot, 'claude/12345678/extension/2026-12-21-hello-abcdef123456.tv.json');
 
-    // If user connected the org folder directly, don't duplicate the 8-char prefix.
+    const canonicalGemini = schema.buildCanonicalRelativePath(
+      { uuid: 'gem99', source: 'gemini.google.com', account_id: 'u0', name: 'Trip Plan', updated_at: '2026-12-21T12:00:00Z' },
+      { rootFolderName: 'transcript-viewer-web-exports', providerSubfolders: true, accountSubfolders: true, extensionSubdir: 'extension' }
+    );
+    assert.equal(canonicalGemini, 'gemini/u0/extension/2026-12-21-trip-plan-gem99.tv.json');
+
+    // If user connected the provider folder directly, don't duplicate the provider prefix.
+    const canonicalProvider = schema.buildCanonicalRelativePath(
+      { uuid: 'abcdef1234567890', source: 'claude.ai', account_id: '12345678-aaaa-bbbb-cccc-ddddeeeeffff', name: 'Hello', updated_at: '2026-12-21T12:00:00Z' },
+      { rootFolderName: 'claude', providerSubfolders: true, accountSubfolders: true, extensionSubdir: 'extension' }
+    );
+    assert.equal(canonicalProvider, '12345678/extension/2026-12-21-hello-abcdef123456.tv.json');
+
+    // If user connected the org folder directly, don't duplicate either prefix.
     const canonicalOrg = schema.buildCanonicalRelativePath(
       { uuid: 'abcdef1234567890', source: 'claude.ai', account_id: '12345678-aaaa-bbbb-cccc-ddddeeeeffff', name: 'Hello', updated_at: '2026-12-21T12:00:00Z' },
-      { rootFolderName: '12345678', accountSubfolders: true, extensionSubdir: 'extension' }
+      { rootFolderName: '12345678', providerSubfolders: true, accountSubfolders: true, extensionSubdir: 'extension' }
     );
     assert.equal(canonicalOrg, 'extension/2026-12-21-hello-abcdef123456.tv.json');
 
     const canonicalBulk = schema.buildCanonicalRelativePath(
       { source: 'claude.ai', updated_at: '2026-12-21T12:00:00Z' },
-      { rootFolderName: 'claude-exports', accountId: '12345678-aaaa', accountSubfolders: true, extensionSubdir: '', bulk: true }
+      { rootFolderName: 'transcript-viewer-web-exports', accountId: '12345678-aaaa', providerSubfolders: true, accountSubfolders: true, extensionSubdir: '', bulk: true }
     );
-    assert.equal(canonicalBulk, '12345678/claude-bulk-2026-12-21.tv.json');
+    assert.equal(canonicalBulk, 'claude/12345678/claude-bulk-2026-12-21.tv.json');
   });
 
   it('classifies remote chats as new, updated, or exported with 1s rounding tolerance', () => {
@@ -167,10 +180,11 @@ describe('extension/lib/schema.js', () => {
       };
     }
 
-    const root = makeDir('claude-exports');
+    const root = makeDir('transcript-viewer-web-exports');
     const stFolder = await root.getDirectoryHandle('.stfolder', { create: true });
     stFolder._setFile('conversations.json', '[]', 1);
-    const orgDir = await root.getDirectoryHandle('1a2b3c4d', { create: true });
+    const claudeDir = await root.getDirectoryHandle('claude', { create: true });
+    const orgDir = await claudeDir.getDirectoryHandle('1a2b3c4d', { create: true });
     const dated = await orgDir.getDirectoryHandle('2026-11-20', { create: true });
     dated._setFile('conversations.json', JSON.stringify([
       { uuid: 'chat-old', name: 'Old', updated_at: '2026-11-20T10:00:00Z', chat_messages: [] },
@@ -187,17 +201,18 @@ describe('extension/lib/schema.js', () => {
     assert.equal(second.parsedFiles, 0);
     assert.equal(second.skippedFiles, 1);
 
-    // Direct write creates 1a2b3c4d/extension/<file>.tv.json and is picked up on rescan.
+    // Direct write creates claude/1a2b3c4d/extension/<file>.tv.json and is picked up on rescan.
     const payload = schema.buildExportPayload([
       { uuid: 'chat-new', source: 'claude.ai', account_id: '1a2b3c4d-xxxx', name: 'New', updated_at: '2026-12-21T12:00:00Z', chat_messages: [] },
     ]);
     const rel = schema.buildCanonicalRelativePath(payload.conversations[0], {
       rootFolderName: root.name,
+      providerSubfolders: true,
       accountSubfolders: true,
       extensionSubdir: 'extension',
     });
     const written = await folders.writeJsonToFolder(root, rel, payload);
-    assert.equal(written.displayPath, 'claude-exports/1a2b3c4d/extension/2026-12-21-new-chat-new.tv.json');
+    assert.equal(written.displayPath, 'transcript-viewer-web-exports/claude/1a2b3c4d/extension/2026-12-21-new-chat-new.tv.json');
 
     const third = await folders.scanFolderForExports(root, 'claude.ai', second.cache, schema);
     assert.equal(third.totalFiles, 2);
