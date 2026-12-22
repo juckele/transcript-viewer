@@ -195,12 +195,214 @@
     });
   }
 
+  function collectSidebarChats() {
+    const info = parseGeminiUrl(location.href);
+    const links = document.querySelectorAll('a[href*="/app/"], a[href*="/gem/"]');
+    const byId = new Map();
+    for (const a of links) {
+      const href = a.getAttribute('href') || '';
+      let parsed;
+      try {
+        parsed = parseGeminiUrl(new URL(href, location.origin).href);
+      } catch {
+        continue;
+      }
+      if (!parsed.id || byId.has(parsed.id)) continue;
+      const titleEl = a.querySelector('.conversation-title, [data-test-id="conversation-title"]') || a;
+      const rawTitle = (titleEl.textContent || a.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      byId.set(parsed.id, {
+        uuid: parsed.id,
+        source: 'gemini.google.com',
+        name: rawTitle || null,
+        url: new URL(href, location.origin).href,
+        account_id: parsed.accountIndex || info.accountIndex || 'u0',
+        created_at: null,
+        updated_at: null,
+        _el: a,
+      });
+    }
+    return byId;
+  }
+
+  function findSidebarScroller() {
+    const explicit = document.querySelector('infinite-scroller, conversations-list, .conversations-container');
+    if (explicit && explicit.scrollHeight > explicit.clientHeight + 20) return explicit;
+    const first = document.querySelector('a[href*="/app/"], a[href*="/gem/"]');
+    let el = first && first.parentElement;
+    while (el && el !== document.body) {
+      if (el.scrollHeight > el.clientHeight + 20) {
+        const style = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+        if (!style || /(auto|scroll)/.test(style.overflowY || '')) return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  async function ensureSidebarOpen() {
+    if (document.querySelector('a[href*="/app/"], a[href*="/gem/"]')) return;
+    const toggle = document.querySelector(
+      'button[data-test-id="side-nav-menu-button"], button[aria-label*="Main menu" i], button[aria-label*="Show sidebar" i]'
+    );
+    if (toggle) {
+      try { toggle.click(); } catch {}
+      await sleep(350);
+    }
+  }
+
+  // List Gemini chats by scanning the left sidebar (scrolling to load more if present).
+  async function listChats(options) {
+    const limit = options && options.limit ? Number(options.limit) : 0;
+    const maxScrolls = options && options.maxScrolls != null ? Number(options.maxScrolls) : 8;
+    const account = await getAccountInfo();
+    await ensureSidebarOpen();
+
+    let byId = collectSidebarChats();
+    if (!byId.size) {
+      throw new Error('Could not find any chats in the Gemini sidebar. Make sure the sidebar is open.');
+    }
+
+    const scroller = findSidebarScroller();
+    if (scroller && maxScrolls > 0 && (!limit || byId.size < limit)) {
+      let prevCount = byId.size;
+      let stagnant = 0;
+      for (let i = 0; i < maxScrolls; i++) {
+        if (root.__TV_CANCEL__) break;
+        if (limit > 0 && byId.size >= limit) break;
+        scroller.scrollTop = scroller.scrollHeight;
+        await sleep(600);
+        byId = collectSidebarChats();
+        if (byId.size === prevCount) {
+          stagnant++;
+          if (stagnant >= 2) break;
+        } else {
+          prevCount = byId.size;
+          stagnant = 0;
+        }
+      }
+      try { scroller.scrollTop = 0; } catch {}
+    }
+
+    const items = [...byId.values()].map(({ _el, ...rest }) => rest);
+    const sliced = limit > 0 ? items.slice(0, limit) : items;
+    return {
+      source: 'gemini.google.com',
+      account,
+      items: sliced,
+    };
+  }
+
+  function currentTurnsSignature() {
+    const turns = document.querySelectorAll('user-query, model-response');
+    if (!turns.length) return '';
+    const first = (turns[0].textContent || '').slice(0, 120);
+    const last = (turns[turns.length - 1].textContent || '').slice(-120);
+    return `${turns.length}:${first}:${last}`;
+  }
+
+  async function waitForChatReady(targetId, prevSig, timeoutMs) {
+    const deadline = Date.now() + (timeoutMs || 12000);
+    let sawUrl = parseGeminiUrl(location.href).id === targetId;
+    let lastSig = '';
+    let stableCount = 0;
+    while (Date.now() < deadline) {
+      if (root.__TV_CANCEL__) return false;
+      const curId = parseGeminiUrl(location.href).id;
+      if (curId === targetId) sawUrl = true;
+      const sig = currentTurnsSignature();
+      if (sawUrl && sig && (sig !== prevSig || !prevSig)) {
+        if (sig === lastSig) {
+          stableCount++;
+          if (stableCount >= 2) return true;
+        } else {
+          lastSig = sig;
+          stableCount = 0;
+        }
+      }
+      await sleep(250);
+    }
+    return sawUrl && !!currentTurnsSignature();
+  }
+
+  async function findChatLink(targetId) {
+    let byId = collectSidebarChats();
+    if (byId.has(targetId)) return byId.get(targetId)._el;
+    const scroller = findSidebarScroller();
+    if (!scroller) return null;
+    scroller.scrollTop = 0;
+    await sleep(200);
+    for (let i = 0; i < 12; i++) {
+      byId = collectSidebarChats();
+      if (byId.has(targetId)) return byId.get(targetId)._el;
+      const prevTop = scroller.scrollTop;
+      scroller.scrollTop = Math.min(scroller.scrollHeight, prevTop + scroller.clientHeight * 0.85);
+      await sleep(400);
+      if (scroller.scrollTop === prevTop) break;
+    }
+    return null;
+  }
+
+  // Extract selected Gemini chats sequentially by clicking their sidebar links (SPA navigation).
+  async function extractByIds(ids, options, onProgress) {
+    const account = await getAccountInfo();
+    const metaById = (options && options.metaById) || {};
+    const targets = Array.isArray(ids) ? ids : [];
+    const conversations = [];
+    const errors = [];
+    await ensureSidebarOpen();
+
+    for (let i = 0; i < targets.length; i++) {
+      if (root.__TV_CANCEL__) break;
+      const id = targets[i];
+      const name = (metaById[id] && metaById[id].name) || id.slice(0, 8);
+      if (onProgress) {
+        onProgress({
+          phase: 'fetching',
+          current: i + 1,
+          total: targets.length,
+          message: `Extracting ${i + 1}/${targets.length}: ${name}`,
+        });
+      }
+      try {
+        const curId = parseGeminiUrl(location.href).id;
+        if (curId !== id) {
+          const link = await findChatLink(id);
+          if (!link) throw new Error('Chat link not found in sidebar.');
+          const prevSig = currentTurnsSignature();
+          link.scrollIntoView({ block: 'nearest' });
+          link.click();
+          const ready = await waitForChatReady(id, prevSig, 12000);
+          if (!ready) throw new Error('Timed out waiting for Gemini chat to load.');
+        }
+        const conv = await extractCurrent({ expandThoughts: true });
+        if (!conv.name && metaById[id] && metaById[id].name) conv.name = metaById[id].name;
+        conversations.push(conv);
+      } catch (e) {
+        errors.push({ id, name, error: e.message || String(e) });
+      }
+      if (i + 1 < targets.length) await sleep(300);
+    }
+
+    return { source: 'gemini.google.com', account, conversations, errors, cancelled: !!root.__TV_CANCEL__ };
+  }
+
+  async function extractBulk(options, onProgress) {
+    if (onProgress) onProgress({ phase: 'listing', current: 0, total: 0, message: 'Scanning Gemini sidebar…' });
+    const listed = await listChats(options);
+    const ids = listed.items.map(i => i.uuid);
+    const metaById = Object.fromEntries(listed.items.map(i => [i.uuid, i]));
+    return extractByIds(ids, { metaById }, onProgress);
+  }
+
   const api = {
     provider: 'gemini',
     parseGeminiUrl,
     getAccountInfo,
+    collectSidebarChats,
+    listChats,
+    extractByIds,
     extractCurrent,
-    extractBulk: null, // Gemini does not expose a stable JSON list API; use current-tab extraction.
+    extractBulk,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -138,7 +138,7 @@ a month later, say), the viewer shows the copy with the latest message.
 `extension/` is an unpacked Manifest V3 Chrome extension that extracts web sessions from:
 
 - **Claude**: `claude.ai` chats (current tab + bulk export via Claude's web API, with DOM fallback) and `claude.ai/code` sessions
-- **Gemini**: `gemini.google.com` chats (current tab via DOM extraction, including expanded thinking blocks)
+- **Gemini**: `gemini.google.com` chats (current tab + sidebar scan & sequential batch extraction via SPA navigation, including expanded thinking blocks)
 - **ChatGPT & Codex web**: `chatgpt.com` chats and `chatgpt.com/codex` tasks (current tab + bulk export via ChatGPT's web API, with DOM fallback)
 
 Install it in Chrome:
