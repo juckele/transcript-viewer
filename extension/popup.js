@@ -206,7 +206,7 @@ async function loadFolderState() {
     return;
   }
   try {
-    folderHandle = await folders.getFolderHandle(siteInfo.source);
+    folderHandle = await folders.getRootFolderHandle(siteInfo.source);
     folderPerm = folderHandle ? await folders.checkPermission(folderHandle, 'readwrite') : 'none';
   } catch {
     folderHandle = null;
@@ -219,15 +219,16 @@ async function syncConnectedFolder() {
   if (!siteInfo || !folderHandle || folderPerm !== 'granted') return;
   const stored = await chrome.storage.local.get({ exportedIndex: {}, folderFileCache: {} });
   const cacheMap = stored.folderFileCache || {};
+  const cacheKey = folders.ROOT_KEY;
   const scan = await folders.scanFolderForExports(
     folderHandle,
     siteInfo.source,
-    cacheMap[siteInfo.source] || {},
+    cacheMap[cacheKey] || {},
     schema
   );
   if (scan.parsedFiles > 0) {
     const merged = schema.mergeExportIndex(stored.exportedIndex || {}, scan.entries);
-    cacheMap[siteInfo.source] = scan.cache;
+    cacheMap[cacheKey] = scan.cache;
     exportedIndex = merged.index;
     await chrome.storage.local.set({ exportedIndex: merged.index, folderFileCache: cacheMap });
   } else {
@@ -242,6 +243,7 @@ async function savePayload(convOrMeta, payload, settings, extra) {
   if (folderHandle && folderPerm === 'granted') {
     const relPath = schema.buildCanonicalRelativePath(convOrMeta, {
       accountId,
+      providerSubfolders: settings.providerSubfolders,
       accountSubfolders: settings.accountSubfolders,
       extensionSubdir: settings.extensionSubdir,
       rootFolderName: folderHandle.name,

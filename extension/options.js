@@ -8,14 +8,6 @@ const DEFAULT_SETTINGS = {
   overwrite: true,
 };
 
-const PROVIDERS = [
-  { source: 'claude.ai', label: 'Claude (claude.ai)' },
-  { source: 'claude.ai/code', label: 'Claude Code web' },
-  { source: 'gemini.google.com', label: 'Gemini' },
-  { source: 'chatgpt.com', label: 'ChatGPT' },
-  { source: 'chatgpt.com/codex', label: 'Codex web' },
-];
-
 const schema = globalThis.__TV_SCHEMA__;
 const folders = globalThis.__TV_FOLDERS__;
 const $ = id => document.getElementById(id);
@@ -31,7 +23,7 @@ function showStatus(el, kind, msg) {
   el.textContent = msg;
 }
 
-async function scanAndMergeFolder(source, handle, forceFull) {
+async function scanAndMergeFolder(handle, forceFull) {
   const statusEl = $('folder-status');
   showStatus(statusEl, 'ok', `Scanning ${handle.name} for existing exports…`);
   try {
@@ -42,10 +34,10 @@ async function scanAndMergeFolder(source, handle, forceFull) {
     }
     const stored = await chrome.storage.local.get({ exportedIndex: {}, folderFileCache: {} });
     const cacheMap = stored.folderFileCache || {};
-    const prevCache = forceFull ? {} : (cacheMap[source] || {});
-    const scan = await folders.scanFolderForExports(handle, source, prevCache, schema);
+    const prevCache = forceFull ? {} : (cacheMap[folders.ROOT_KEY] || {});
+    const scan = await folders.scanFolderForExports(handle, 'claude.ai', prevCache, schema);
     const merged = schema.mergeExportIndex(stored.exportedIndex || {}, scan.entries);
-    cacheMap[source] = scan.cache;
+    cacheMap[folders.ROOT_KEY] = scan.cache;
     await chrome.storage.local.set({ exportedIndex: merged.index, folderFileCache: cacheMap });
     const errNote = scan.errors.length ? ` (${scan.errors.length} unreadable)` : '';
     showStatus(
@@ -60,98 +52,74 @@ async function scanAndMergeFolder(source, handle, forceFull) {
 }
 
 async function renderFolders() {
-  const tbody = $('folders-body');
-  tbody.innerHTML = '';
-  let handles = {};
+  const nameEl = $('root-folder-name');
+  const permEl = $('root-folder-perm');
+  const actionsEl = $('root-folder-actions');
+  actionsEl.innerHTML = '';
+
+  let handle = null;
   try {
-    handles = await folders.listFolderHandles();
+    handle = await folders.getRootFolderHandle();
   } catch {}
+  const perm = handle ? await folders.checkPermission(handle, 'readwrite') : null;
 
-  for (const p of PROVIDERS) {
-    const handle = handles[p.source] || null;
-    const perm = handle ? await folders.checkPermission(handle, 'readwrite') : null;
+  if (handle) {
+    nameEl.className = '';
+    nameEl.textContent = handle.name;
+    permEl.textContent = perm === 'granted' ? 'Ready (read & write)' : 'Needs approval (click Grant access)';
+  } else {
+    nameEl.className = 'muted';
+    nameEl.textContent = 'Not connected (Downloads fallback)';
+    permEl.textContent = 'Pick ~/transcript-viewer-web-exports to read & write directly';
+  }
 
-    const tr = document.createElement('tr');
-    const tdLabel = document.createElement('td');
-    tdLabel.textContent = p.label;
-
-    const tdFolder = document.createElement('td');
-    if (handle) {
-      const code = document.createElement('code');
-      code.textContent = handle.name;
-      tdFolder.appendChild(code);
-    } else {
-      const span = document.createElement('span');
-      span.className = 'muted';
-      span.textContent = 'Not connected (Downloads fallback)';
-      tdFolder.appendChild(span);
-    }
-
-    const tdPerm = document.createElement('td');
-    if (!handle) {
-      tdPerm.innerHTML = '<span class="muted">—</span>';
-    } else if (perm === 'granted') {
-      tdPerm.textContent = 'Ready';
-    } else {
-      tdPerm.textContent = 'Needs approval';
-    }
-
-    const tdAct = document.createElement('td');
-    tdAct.style.display = 'flex';
-    tdAct.style.gap = '6px';
-    tdAct.style.flexWrap = 'wrap';
-
-    const connectBtn = document.createElement('button');
-    connectBtn.className = handle ? 'btn' : 'btn primary';
-    connectBtn.type = 'button';
-    connectBtn.textContent = handle ? 'Change…' : 'Connect folder…';
-    connectBtn.addEventListener('click', async () => {
-      try {
-        const picked = await window.showDirectoryPicker({ mode: 'readwrite' });
-        await folders.saveFolderHandle(p.source, picked);
-        await scanAndMergeFolder(p.source, picked, true);
-      } catch (err) {
-        if (err && err.name !== 'AbortError') {
-          showStatus($('folder-status'), 'err', `Could not connect folder: ${err.message || String(err)}`);
-        }
+  const connectBtn = document.createElement('button');
+  connectBtn.className = handle ? 'btn' : 'btn primary';
+  connectBtn.type = 'button';
+  connectBtn.textContent = handle ? 'Change…' : 'Connect folder…';
+  connectBtn.addEventListener('click', async () => {
+    try {
+      const picked = await window.showDirectoryPicker({ mode: 'readwrite' });
+      await folders.saveRootFolderHandle(picked);
+      await scanAndMergeFolder(picked, true);
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        showStatus($('folder-status'), 'err', `Could not connect folder: ${err.message || String(err)}`);
       }
+    }
+  });
+  actionsEl.appendChild(connectBtn);
+
+  if (handle) {
+    if (perm !== 'granted') {
+      const grantBtn = document.createElement('button');
+      grantBtn.className = 'btn primary';
+      grantBtn.type = 'button';
+      grantBtn.textContent = 'Grant access';
+      grantBtn.addEventListener('click', () => scanAndMergeFolder(handle, false));
+      actionsEl.appendChild(grantBtn);
+    } else {
+      const scanBtn = document.createElement('button');
+      scanBtn.className = 'btn';
+      scanBtn.type = 'button';
+      scanBtn.textContent = 'Rescan';
+      scanBtn.addEventListener('click', () => scanAndMergeFolder(handle, false));
+      actionsEl.appendChild(scanBtn);
+    }
+
+    const discBtn = document.createElement('button');
+    discBtn.className = 'btn danger';
+    discBtn.type = 'button';
+    discBtn.textContent = 'Disconnect';
+    discBtn.addEventListener('click', async () => {
+      await folders.deleteRootFolderHandle();
+      const stored = await chrome.storage.local.get({ folderFileCache: {} });
+      const cacheMap = stored.folderFileCache || {};
+      delete cacheMap[folders.ROOT_KEY];
+      await chrome.storage.local.set({ folderFileCache: cacheMap });
+      await loadAndRender();
     });
-    tdAct.appendChild(connectBtn);
-
-    if (handle) {
-      if (perm !== 'granted') {
-        const grantBtn = document.createElement('button');
-        grantBtn.className = 'btn primary';
-        grantBtn.type = 'button';
-        grantBtn.textContent = 'Grant access';
-        grantBtn.addEventListener('click', () => scanAndMergeFolder(p.source, handle, false));
-        tdAct.appendChild(grantBtn);
-      } else {
-        const scanBtn = document.createElement('button');
-        scanBtn.className = 'btn';
-        scanBtn.type = 'button';
-        scanBtn.textContent = 'Rescan';
-        scanBtn.addEventListener('click', () => scanAndMergeFolder(p.source, handle, false));
-        tdAct.appendChild(scanBtn);
-      }
-
-      const discBtn = document.createElement('button');
-      discBtn.className = 'btn danger';
-      discBtn.type = 'button';
-      discBtn.textContent = 'Disconnect';
-      discBtn.addEventListener('click', async () => {
-        await folders.deleteFolderHandle(p.source);
-        const stored = await chrome.storage.local.get({ folderFileCache: {} });
-        const cacheMap = stored.folderFileCache || {};
-        delete cacheMap[p.source];
-        await chrome.storage.local.set({ folderFileCache: cacheMap });
-        await loadAndRender();
-      });
-      tdAct.appendChild(discBtn);
-    }
-
-    tr.append(tdLabel, tdFolder, tdPerm, tdAct);
-    tbody.appendChild(tr);
+    actionsEl.appendChild(discBtn);
   }
 }
 

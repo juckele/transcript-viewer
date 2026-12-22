@@ -276,16 +276,19 @@
     return [baseDir, providerDir, acctDir, leaf].filter(Boolean).join('/');
   }
 
-  // Relative path inside a connected canonical folder (e.g. ~/claude-exports).
-  // Places extension exports under <account-short-id>/extension/<file>.tv.json so they sit
-  // cleanly alongside official dated exports (e.g. 2026-11-20/conversations.json) without duplicating
-  // the org folder if the user connected the org folder itself.
+  // Relative path inside a connected canonical folder (e.g. ~/transcript-viewer-web-exports).
+  // Places exports under <provider>/<account-short-id>/<extensionSubdir>/<file>.tv.json so all
+  // providers share one root folder while keeping per-provider and per-account tags clean for
+  // Transcript Viewer. Omits duplicate segments if the user connected a provider or org subfolder directly.
   function buildCanonicalRelativePath(convOrMeta, opts) {
     const o = opts || {};
     const source = (convOrMeta && convOrMeta.source) || o.source || 'web';
+    const rootName = o.rootFolderName ? String(o.rootFolderName).trim() : '';
+    const rawProvider = o.providerSubfolders !== false ? (PROVIDER_FOLDERS[source] || slugify(source, 24)) : '';
     const rawAcct = o.accountId || (convOrMeta && convOrMeta.account_id) || '';
     const shortId = o.accountSubfolders !== false && rawAcct ? shortAccountId(rawAcct) : '';
-    const rootName = o.rootFolderName ? String(o.rootFolderName).trim() : '';
+    const providerDir = rawProvider && rootName.toLowerCase() !== rawProvider.toLowerCase() &&
+      (!shortId || rootName.toLowerCase() !== shortId.toLowerCase()) ? rawProvider : '';
     const acctDir = shortId && rootName.toLowerCase() !== shortId.toLowerCase() ? shortId : '';
     const subDir = o.extensionSubdir === '' ? '' : sanitizeSubdir(o.extensionSubdir || 'extension');
     const dateStr = (toIso(convOrMeta && (convOrMeta.updated_at || convOrMeta.created_at)) || new Date().toISOString()).slice(0, 10);
@@ -297,7 +300,7 @@
       const shortUuid = sanitizeId(convOrMeta && convOrMeta.uuid, 'chat').slice(0, 12);
       leaf = `${dateStr}-${slug}-${shortUuid}.tv.json`;
     }
-    return [acctDir, subDir, leaf].filter(Boolean).join('/');
+    return [providerDir, acctDir, subDir, leaf].filter(Boolean).join('/');
   }
 
   // Lightweight DOM-to-Markdown converter for browser extractors (and Node DOM mocks).
