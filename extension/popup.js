@@ -50,8 +50,8 @@ function detectSite(urlStr) {
       source: 'gemini.google.com',
       currentChatId: appMatch ? appMatch[1] : null,
       label: 'Gemini',
-      supportsBulk: false,
-      supportsScan: false,
+      supportsBulk: true,
+      supportsScan: true,
     };
   }
   if (host === 'chatgpt.com') {
@@ -715,7 +715,9 @@ async function init() {
   updateBulkButtonLabel();
   if (siteInfo.supportsBulk) {
     $('bulk-section').classList.remove('hidden');
-  } else if (siteInfo.provider === 'gemini') {
+  }
+  if (siteInfo.provider === 'gemini') {
+    $('gemini-note').textContent = 'Gemini scans the left sidebar and extracts selected chats via SPA navigation (keep the tab open). Because the sidebar has no timestamps, unseen chats are marked "new" and previously extracted ones "exported".';
     $('gemini-note').classList.remove('hidden');
   }
   probeAccount();

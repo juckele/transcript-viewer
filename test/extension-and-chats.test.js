@@ -303,6 +303,48 @@ describe('extractors', () => {
     assert.ok(built.items.some(it => it.blocks && it.blocks.some(b => b.type === 'thinking')));
   });
 
+  it('collects Gemini sidebar chats and skips duplicate or non-chat links', () => {
+    const origDoc = globalThis.document;
+    const origLoc = globalThis.location;
+    try {
+      globalThis.location = { href: 'https://gemini.google.com/u/1/app/chatA', origin: 'https://gemini.google.com' };
+      const links = [
+        {
+          getAttribute: k => (k === 'href' ? '/u/1/app' : null),
+          querySelector: () => null,
+          textContent: 'New chat',
+        },
+        {
+          getAttribute: k => (k === 'href' ? '/u/1/app/chatA' : null),
+          querySelector: () => ({ textContent: '  Alpha Chat  ' }),
+          textContent: 'Alpha Chat',
+        },
+        {
+          getAttribute: k => (k === 'href' ? '/u/1/app/chatA' : null),
+          querySelector: () => ({ textContent: 'Alpha Chat dup' }),
+          textContent: 'Alpha Chat dup',
+        },
+        {
+          getAttribute: k => (k === 'href' ? '/u/1/app/chatB' : null),
+          querySelector: () => ({ textContent: 'Beta Chat' }),
+          textContent: 'Beta Chat',
+        },
+      ];
+      globalThis.document = {
+        querySelectorAll: sel => (sel.includes('a[href') ? links : []),
+      };
+      const found = geminiExt.collectSidebarChats();
+      assert.equal(found.size, 2);
+      assert.equal(found.get('chatA').name, 'Alpha Chat');
+      assert.equal(found.get('chatA').account_id, 'u1');
+      assert.equal(found.get('chatB').name, 'Beta Chat');
+      assert.equal(found.get('chatB').url, 'https://gemini.google.com/u/1/app/chatB');
+    } finally {
+      globalThis.document = origDoc;
+      globalThis.location = origLoc;
+    }
+  });
+
   it('converts Codex web task payload with reasoning, shell call, and diff', () => {
     const raw = {
       id: 'task_42',
