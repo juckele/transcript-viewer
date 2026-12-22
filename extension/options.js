@@ -5,6 +5,7 @@ const DEFAULT_SETTINGS = {
   extensionSubdir: 'extension',
   providerSubfolders: true,
   accountSubfolders: true,
+  allowDownloadsFallback: false,
   overwrite: true,
 };
 
@@ -69,7 +70,7 @@ async function renderFolders() {
     permEl.textContent = perm === 'granted' ? 'Ready (read & write)' : 'Needs approval (click Grant access)';
   } else {
     nameEl.className = 'muted';
-    nameEl.textContent = 'Not connected (Downloads fallback)';
+    nameEl.textContent = 'Not connected';
     permEl.textContent = 'Pick ~/transcript-viewer-web-exports to read & write directly';
   }
 
@@ -135,6 +136,7 @@ async function loadAndRender() {
   $('opt-subdir').value = data.subdir;
   $('opt-provider-folders').checked = !!data.providerSubfolders;
   $('opt-account-folders').checked = !!data.accountSubfolders;
+  $('opt-allow-downloads').checked = !!data.allowDownloadsFallback;
   $('opt-overwrite').checked = !!data.overwrite;
 
   await renderFolders();
@@ -312,6 +314,7 @@ async function saveSettings() {
     subdir: schema.sanitizeSubdir($('opt-subdir').value) || DEFAULT_SETTINGS.subdir,
     providerSubfolders: $('opt-provider-folders').checked,
     accountSubfolders: $('opt-account-folders').checked,
+    allowDownloadsFallback: $('opt-allow-downloads').checked,
     overwrite: $('opt-overwrite').checked,
   });
   const s = $('settings-status');
@@ -337,7 +340,7 @@ $('btn-clear-all').addEventListener('click', async () => {
   loadAndRender();
 });
 
-for (const id of ['opt-ext-subdir', 'opt-subdir', 'opt-provider-folders', 'opt-account-folders', 'opt-overwrite']) {
+for (const id of ['opt-ext-subdir', 'opt-subdir', 'opt-provider-folders', 'opt-account-folders', 'opt-allow-downloads', 'opt-overwrite']) {
   $(id).addEventListener('change', saveSettings);
 }
 

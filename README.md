@@ -161,7 +161,7 @@ WEB_CHAT_DIRS="🦀📱=~/transcript-viewer-web-exports/claude-code:♊📱=~/tr
 node server.js
 ```
 
-If no canonical folder is connected, the extension falls back to `~/Downloads/transcript-viewer/<provider>/<account-id>/` (with a **Show in Finder** button).
+Exports stop with a prompt if the canonical folder isn't connected or needs re-approval after a Chrome restart; if you want a `~/Downloads/transcript-viewer/<provider>/<account-id>/` fallback, enable it explicitly in the options page.
 
 `CLAUDE_CHAT_EXPORTS` also reads `*.tv.json` files alongside `conversations.json`.
 

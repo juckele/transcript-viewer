@@ -6,6 +6,7 @@ const DEFAULT_SETTINGS = {
   subdir: 'transcript-viewer',
   providerSubfolders: true,
   accountSubfolders: true,
+  allowDownloadsFallback: false,
   overwrite: true,
 };
 
