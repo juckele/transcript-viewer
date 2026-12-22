@@ -5,6 +5,7 @@ const DEFAULT_SETTINGS = {
   extensionSubdir: 'extension',
   providerSubfolders: true,
   accountSubfolders: true,
+  allowDownloadsFallback: false,
   overwrite: true,
 };
 
@@ -176,7 +177,7 @@ function renderLastSaved(entry) {
   wrap.classList.remove('hidden');
 }
 
-function renderDestBadge() {
+function renderDestBadge(allowDownloads) {
   const el = $('dest-badge');
   if (!siteInfo) {
     el.classList.add('hidden');
@@ -189,20 +190,40 @@ function renderDestBadge() {
   } else if (folderHandle) {
     el.className = 'badge badge-btn needs-perm';
     el.textContent = `Grant access: ${folderHandle.name}/`;
-    el.title = `Click to re-approve access to "${folderHandle.name}".`;
-  } else {
+    el.title = `Click to re-approve access to "${folderHandle.name}" before exporting.`;
+  } else if (allowDownloads) {
     el.className = 'badge badge-btn';
+    el.textContent = 'Downloads fallback (connect folder…)';
+    el.title = 'Saving to ~/Downloads because Downloads fallback is enabled. Click to connect your canonical folder.';
+  } else {
+    el.className = 'badge badge-btn needs-perm';
     el.textContent = 'Connect canonical folder…';
-    el.title = 'Saving to Downloads fallback. Click to connect your Transcript Viewer export folder.';
+    el.title = 'Required before exporting. Click to connect your canonical folder (or enable Downloads fallback in Settings).';
   }
   el.classList.remove('hidden');
 }
 
+async function getAllowDownloads() {
+  const data = await chrome.storage.local.get({ allowDownloadsFallback: false });
+  return !!data.allowDownloadsFallback;
+}
+
+async function ensureExportDestination() {
+  if (folderHandle && folderPerm === 'granted') return;
+  const allowDownloads = await getAllowDownloads();
+  if (allowDownloads) return;
+  if (folderHandle) {
+    throw new Error(`Access to "${folderHandle.name}/" needs approval. Click "Grant access: ${folderHandle.name}/" above before exporting (no file was saved to Downloads).`);
+  }
+  throw new Error('No canonical folder connected. Click "Connect canonical folder…" above first (or enable Downloads fallback in Settings).');
+}
+
 async function loadFolderState() {
+  const allowDownloads = await getAllowDownloads();
   if (!siteInfo || !folders) {
     folderHandle = null;
     folderPerm = 'none';
-    renderDestBadge();
+    renderDestBadge(allowDownloads);
     return;
   }
   try {
@@ -212,7 +233,7 @@ async function loadFolderState() {
     folderHandle = null;
     folderPerm = 'none';
   }
-  renderDestBadge();
+  renderDestBadge(allowDownloads);
 }
 
 async function syncConnectedFolder() {
@@ -258,6 +279,13 @@ async function savePayload(convOrMeta, payload, settings, extra) {
     });
     await refreshStoredIndex();
     return { path: written.displayPath, storage: 'folder' };
+  }
+
+  if (!settings.allowDownloadsFallback) {
+    if (folderHandle) {
+      throw new Error(`Access to "${folderHandle.name}/" needs approval. Click "Grant access: ${folderHandle.name}/" above before exporting.`);
+    }
+    throw new Error('No canonical folder connected. Click "Connect canonical folder…" above first (or enable Downloads fallback in Settings).');
   }
 
   const filename = schema.buildFilename(convOrMeta, { ...settings, accountId, bulk });
@@ -465,7 +493,9 @@ async function handleExtractCurrent() {
   setBusy(true);
   setStatus('', '');
   try {
+    await ensureExportDestination();
     const settings = await saveSettings();
+    settings.allowDownloadsFallback = await getAllowDownloads();
     await injectExtractor(activeTab.id, siteInfo.script);
     const res = await runInTab(activeTab.id, async () => {
       try {
@@ -504,6 +534,13 @@ async function handleBulkExport() {
   if (!activeTab || !siteInfo || !siteInfo.supportsBulk || busy) return;
   const quickMode = $('bulk-limit').value;
 
+  try {
+    await ensureExportDestination();
+  } catch (err) {
+    setStatus('err', err.message || String(err));
+    return;
+  }
+
   // If user hasn't scanned yet and chose "New & updated only", scan first.
   if (!scannedItems && quickMode === 'new') {
     const classified = await handleScan();
@@ -525,6 +562,7 @@ async function handleBulkExport() {
 
   try {
     const settings = await saveSettings();
+    settings.allowDownloadsFallback = await getAllowDownloads();
     const mode = $('bulk-mode').value;
     await injectExtractor(activeTab.id, siteInfo.script);
 

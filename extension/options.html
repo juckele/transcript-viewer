@@ -232,8 +232,12 @@
       <input id="opt-account-folders" type="checkbox">
       <span>Organize by account / org ID (e.g. <code>claude/1a2b3c4d/extension/</code>)</span>
     </label>
+    <label class="check">
+      <input id="opt-allow-downloads" type="checkbox">
+      <span>Allow fallback to <code>~/Downloads</code> when no canonical folder is connected or approved</span>
+    </label>
     <label class="field">
-      <span>Fallback Downloads subfolder (used only when no canonical folder is connected)</span>
+      <span>Fallback Downloads subfolder (used only if enabled above)</span>
       <input id="opt-subdir" type="text" placeholder="transcript-viewer">
     </label>
     <label class="check">
