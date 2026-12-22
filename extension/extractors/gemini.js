@@ -292,16 +292,31 @@
     };
   }
 
+  function turnNodes() {
+    const primary = document.querySelectorAll('user-query, model-response');
+    if (primary.length) return primary;
+    return document.querySelectorAll('[data-turn-role], .user-query, .model-response, message-content');
+  }
+
   function currentTurnsSignature() {
-    const turns = document.querySelectorAll('user-query, model-response');
+    const turns = turnNodes();
     if (!turns.length) return '';
     const first = (turns[0].textContent || '').slice(0, 120);
     const last = (turns[turns.length - 1].textContent || '').slice(-120);
     return `${turns.length}:${first}:${last}`;
   }
 
+  function domDiagnostics(targetId) {
+    const cur = parseGeminiUrl(location.href);
+    const primary = document.querySelectorAll('user-query, model-response').length;
+    const mc = document.querySelectorAll('message-content').length;
+    const role = document.querySelectorAll('[data-turn-role]').length;
+    const cls = document.querySelectorAll('.user-query, .model-response').length;
+    return `urlId=${cur.id || 'none'} targetId=${targetId} turns=${primary} mc=${mc} role=${role} cls=${cls}`;
+  }
+
   async function waitForChatReady(targetId, prevSig, timeoutMs) {
-    const deadline = Date.now() + (timeoutMs || 12000);
+    const deadline = Date.now() + (timeoutMs || 7000);
     let sawUrl = parseGeminiUrl(location.href).id === targetId;
     let lastSig = '';
     let stableCount = 0;
@@ -313,7 +328,7 @@
       if (sawUrl && sig && (sig !== prevSig || !prevSig)) {
         if (sig === lastSig) {
           stableCount++;
-          if (stableCount >= 2) return true;
+          if (stableCount >= 1) return true;
         } else {
           lastSig = sig;
           stableCount = 0;
@@ -322,6 +337,17 @@
       await sleep(250);
     }
     return sawUrl && !!currentTurnsSignature();
+  }
+
+  function triggerLinkClick(link, useSynthetic) {
+    try { link.scrollIntoView({ block: 'nearest' }); } catch {}
+    if (useSynthetic && typeof MouseEvent === 'function') {
+      try {
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+        return;
+      } catch {}
+    }
+    try { link.click(); } catch {}
   }
 
   async function findChatLink(targetId) {
@@ -349,6 +375,7 @@
     const targets = Array.isArray(ids) ? ids : [];
     const conversations = [];
     const errors = [];
+    let consecutiveFailures = 0;
     await ensureSidebarOpen();
 
     for (let i = 0; i < targets.length; i++) {
@@ -360,7 +387,7 @@
           phase: 'fetching',
           current: i + 1,
           total: targets.length,
-          message: `Extracting ${i + 1}/${targets.length}: ${name}`,
+          message: `Extracting ${i + 1}/${targets.length}: ${name} (keep popup open)`,
         });
       }
       try {
@@ -369,18 +396,30 @@
           const link = await findChatLink(id);
           if (!link) throw new Error('Chat link not found in sidebar.');
           const prevSig = currentTurnsSignature();
-          link.scrollIntoView({ block: 'nearest' });
-          link.click();
-          const ready = await waitForChatReady(id, prevSig, 12000);
-          if (!ready) throw new Error('Timed out waiting for Gemini chat to load.');
+          triggerLinkClick(link, false);
+          await sleep(600);
+          // If Angular didn't handle clicking the <a> directly, try a bubbling click on its parent row.
+          if (parseGeminiUrl(location.href).id !== id && link.parentElement) {
+            triggerLinkClick(link.parentElement, true);
+          }
+          const ready = await waitForChatReady(id, prevSig, 7000);
+          if (!ready) {
+            throw new Error(`Timed out waiting for chat to load (${domDiagnostics(id)}).`);
+          }
         }
         const conv = await extractCurrent({ expandThoughts: true });
         if (!conv.name && metaById[id] && metaById[id].name) conv.name = metaById[id].name;
         conversations.push(conv);
+        consecutiveFailures = 0;
       } catch (e) {
         errors.push({ id, name, error: e.message || String(e) });
+        consecutiveFailures++;
+        if (conversations.length === 0 && consecutiveFailures >= 2) {
+          errors.push({ id: 'aborted', name: 'Stopped early', error: 'Stopped after 2 consecutive failures to avoid waiting on the remaining chats.' });
+          break;
+        }
       }
-      if (i + 1 < targets.length) await sleep(300);
+      if (i + 1 < targets.length) await sleep(250);
     }
 
     return { source: 'gemini.google.com', account, conversations, errors, cancelled: !!root.__TV_CANCEL__ };

@@ -611,7 +611,12 @@ async function handleBulkExport() {
 
     const convs = result.conversations || [];
     if (!convs.length) {
-      throw new Error(result.cancelled ? 'Export cancelled before any chats were fetched.' : 'No chats were exported.');
+      if (result.cancelled) throw new Error('Export cancelled before any chats were fetched.');
+      const firstErr = result.errors && result.errors[0];
+      if (firstErr) {
+        throw new Error(`No chats were exported. First error (${firstErr.name || firstErr.id}): ${firstErr.error}`);
+      }
+      throw new Error('No chats were exported.');
     }
 
     const accountId = account && account.id;
