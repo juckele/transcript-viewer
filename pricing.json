@@ -1,19 +1,22 @@
 {
-  "_note": "USD per million tokens. Source: Anthropic first-party API list prices as of 2026-10-06. Opus 5.5 was checked against the cost Claude Code logged in a transcript (exact match). Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 were checked against the pricing page on 2026-11-24. Opus 5.6 was checked against the pricing page on 2026-12-22. Entries marked assumed are guesses: check them against the pricing page. OpenAI prices are from developers.openai.com/api/docs/pricing (Standard, short and long context) and Google's from ai.google.dev/gemini-api/docs/pricing (paid tier, Standard), both checked on 2026-12-06; Gemini Helium was checked on 2026-12-19 (Antigravity logs it as gemini-4-helium). Every entry without a provider is Anthropic's.",
+  "_note": "USD per million tokens. Source: Anthropic first-party API list prices as of 2026-10-06. Opus 5.5 was checked against the cost Claude Code logged in a transcript (exact match). Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 were checked against the pricing page on 2026-11-24; Opus 5.6 on 2026-12-22; Sonnet 5.6 on 2026-12-25. Entries marked assumed are guesses: check them against the pricing page. OpenAI prices are from developers.openai.com/api/docs/pricing (Standard, short and long context) and Google's from ai.google.dev/gemini-api/docs/pricing (paid tier, Standard), both checked on 2026-12-06; Gemini Helium was checked on 2026-12-19 (Antigravity logs it as gemini-4-helium); GPT-6.3 Astra, GPT-6.1 Terra and GPT-6 Luna were checked on 2026-12-25. Every entry without a provider is Anthropic's.",
   "cacheWrite5mMultiplier": 1.25,
   "cacheWrite1hMultiplier": 2,
   "subscription": {
-    "_note": "Discounted cost = list cost x monthlyPrice / apiCreditsPerMonth. apiCreditsPerMonth is how much usage at API list prices the plan covers in a month, not a published figure. 6000 is rounded from sampler/analyze.js on 2026-11-17: the weekly limit measured at about $1,417 at list price (26 ticks), or about $6,160 a month. It covers only calls to the provider named here, so other providers' calls are left out of the Discounted cost.",
+    "_note": "Discounted cost = list cost x monthlyPrice / apiCreditsPerMonth. apiCreditsPerMonth is how much usage at API list prices the plan covers in a month, not a published figure. 5000 is rounded from sampler/analyze.js on 2026-12-25 across 4 weekly windows through 2026-12-07 (177 ticks, $1,147/wk or about $4,987/mo; down from the 2026-11-17 single-week estimate of 6000, which predated the Fable 5.2 price correction). Sampling stopped on 2026-12-07, so re-check once it resumes. It covers only calls to the provider named here, so other providers' calls are left out of the Discounted cost.",
     "plan": "Max",
     "monthlyPrice": 106.25,
-    "apiCreditsPerMonth": 6000,
+    "apiCreditsPerMonth": 5000,
     "provider": "anthropic"
   },
   "codexSubscription": {
-    "_note": "Full-use API dollars per subscription dollar, estimated by SemiAnalysis on 2026-12-03 after the November 26 metering correction. Plus is a plan-wide approximation. Only the measured GPT-6.2 models are covered.",
+    "_note": "Full-use API dollars per subscription dollar. From 2026-12-03: SemiAnalysis's benchmark after the November 26 metering correction (Plus is a plan-wide approximation). From 2026-12-11: GPT-6.3 Astra launched with 3x the included usage limit of GPT-6.2 Astra on Plus, Pro and Business; SemiAnalysis estimates Pro 200 at $10,474/mo (52.4x), and Plus (27.9x) scales the 9.3x baseline by 3x (not separately benchmarked). Optional `changes` entries inside `models.<id>` override `plus`/`pro` starting on a UTC date.",
     "from": "2026-12-03",
     "plus": 9.3,
-    "pro": { "gpt-6.2-sol": 22.4, "gpt-6.2-astra": 17.7 }
+    "pro": { "gpt-6.2-sol": 22.4, "gpt-6.2-astra": 17.7 },
+    "models": {
+      "gpt-6.3-astra": { "from": "2026-12-11", "plus": 27.9, "pro": 52.4 }
+    }
   },
   "models": {
     "claude-fable-5-2": { "input": 8, "output": 40, "cacheRead": 0.2 },
@@ -26,13 +29,17 @@
     "claude-opus-4-8": { "input": 5, "output": 25, "cacheRead": 0.5, "fastMultiplier": 2 },
     "claude-opus-4-7": { "input": 5, "output": 25, "cacheRead": 0.5 },
     "claude-opus-4-6": { "input": 5, "output": 25, "cacheRead": 0.5 },
+    "claude-sonnet-5-6": { "input": 2, "output": 10, "cacheRead": 0.1 },
     "claude-sonnet-5-5": { "input": 2, "output": 10, "cacheRead": 0.1 },
     "claude-sonnet-5": { "input": 2, "output": 10, "cacheRead": 0.2 },
     "claude-sonnet-4-6": { "input": 3, "output": 15, "cacheRead": 0.3 },
     "claude-haiku-5-5": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "longContext": { "above": 100000, "input": 0.5, "output": 2.5, "cacheRead": 0.05 } },
     "claude-haiku-4-5": { "input": 1, "output": 5, "cacheRead": 0.1 },
+    "gpt-6.3-astra": { "provider": "openai", "input": 8, "output": 40, "cacheRead": 0.4, "cacheWrite": 10, "cacheWrite1h": 20, "fastMultiplier": 2, "longContext": { "above": 272000, "input": 16, "output": 60, "cacheRead": 0.8, "cacheWrite": 20, "cacheWrite1h": 40 } },
     "gpt-6.2-astra": { "provider": "openai", "input": 8, "output": 40, "cacheRead": 0.4, "cacheWrite": 10, "cacheWrite1h": 20, "fastMultiplier": 2, "longContext": { "above": 272000, "input": 16, "output": 60, "cacheRead": 0.8, "cacheWrite": 20, "cacheWrite1h": 40 } },
     "gpt-6.2-sol": { "provider": "openai", "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5, "cacheWrite1h": 5, "fastMultiplier": 2, "longContext": { "above": 272000, "input": 4, "output": 15, "cacheRead": 0.2, "cacheWrite": 5, "cacheWrite1h": 10 } },
+    "gpt-6.1-terra": { "provider": "openai", "input": 1, "output": 5, "cacheRead": 0.05, "cacheWrite": 1.25, "cacheWrite1h": 2.5, "fastMultiplier": 2, "longContext": { "above": 272000, "input": 2, "output": 7.5, "cacheRead": 0.1, "cacheWrite": 2.5, "cacheWrite1h": 5 } },
+    "gpt-6-luna": { "provider": "openai", "input": 0.1, "output": 0.5, "cacheRead": 0.01, "cacheWrite": 0.125, "cacheWrite1h": 0.25, "fastMultiplier": 2, "longContext": { "above": 272000, "input": 0.2, "output": 0.75, "cacheRead": 0.02, "cacheWrite": 0.25, "cacheWrite1h": 0.5 } },
     "gemini-4-carbon": { "provider": "google", "input": 4, "output": 20, "cacheRead": 0.2 },
     "gemini-4-neon": { "provider": "google", "input": 3, "output": 15, "cacheRead": 0.15 },
     "gemini-4-hydrogen": { "provider": "google", "input": 1.5, "output": 7.5, "cacheRead": 0.075 },
