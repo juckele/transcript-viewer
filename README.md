@@ -191,24 +191,27 @@ Exports stop with a prompt if the canonical folder isn't connected or needs re-a
   `provider` (Anthropic). Codex contributes a separate estimate for covered calls. Mixed totals sum the
   estimates for both providers. A dash means no covered cost.
 
-### Codex subscription value (December 7, 2026)
+### Codex subscription value (December 2026)
 
 Usage shows the latest plan recorded by each Codex source. The December 7 logs show the move from Plus to
-Pro. For GPT-6.2 Sol and Astra from December 3 onward, the viewer prices each call using the plan in its
-meter snapshot. Calls without a recognized plan or measured model still count toward API list cost.
+Pro. For GPT-6.2 Sol and Astra from December 3 onward, and GPT-6.3 Astra from December 11 onward, the viewer
+prices each call using the plan in its meter snapshot. Calls without a recognized plan or measured model still
+count toward API list cost.
 
 | Monthly plan | Estimated monthly API value at full weekly use |
 |---|---|
-| Plus ($20) | $186 in the benchmark, about $228 in a 36-account sample |
+| Plus ($20) | $186 in the December 3 benchmark (about $228 in a 36-account sample); GPT-6.3 Astra scaled 3× (`27.9×`, not separately benchmarked) |
 | Pro ($100) | About $2,200 on Sol |
-| Pro ($200) | $4,484 on Sol or $3,538 on Astra |
+| Pro ($200) | $4,484 on Sol, $3,538 on 6.2 Astra, or $10,474 on 6.3 Astra |
 | Pro ($500) | About $11,000 on Sol |
 
 [SemiAnalysis’s December 3 comparison](https://x.com/SemiAnalysis_/status/2128294234667016659) gives
 9.3 API dollars per subscription dollar on Plus and about 22 on Sol across the Pro tiers. Its Pro 200
-Astra benchmark gives 17.7. The $100 and $500 figures scale the Sol multiple by the fee. The viewer uses
-those full-use ratios to estimate a share of the subscription fee. Actual monthly spend is the fee plus
-any purchased usage. [Eligible ChatGPT use shares the allowance](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-usage-limits).
+Astra benchmark gives 17.7 for GPT-6.2 Astra. When GPT-6.3 Astra launched on December 11 with 3× the included
+usage limit of GPT-6.2 Astra on Plus, Pro and Business, SemiAnalysis estimated Pro 200 at $10,474/mo
+(52.4 API dollars per subscription dollar). The $100 and $500 figures scale the Sol multiple by the fee. The
+viewer uses those full-use ratios to estimate a share of the subscription fee. Actual monthly spend is the
+fee plus any purchased usage. [Eligible ChatGPT use shares the allowance](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-usage-limits).
 
 The estimates have changed along with the plans and the measurement method:
 
